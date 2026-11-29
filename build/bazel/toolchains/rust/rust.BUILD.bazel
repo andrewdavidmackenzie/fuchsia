@@ -88,11 +88,17 @@ filegroup(
     ),
 )
 
+_is_linux_host = host_os == "linux"
+
 # Define the linux_x64 Rust toolchain.
 
 rust_stdlib_filegroup(
     name = "rust_std_linux_x64",
-    srcs = glob(["lib/rustlib/x86_64-unknown-linux-gnu/lib/*"]),
+    srcs = glob(
+        ["lib/rustlib/x86_64-unknown-linux-gnu/lib/*"],
+        # The Linux stdlib only exists on Linux hosts.
+        allow_empty = not _is_linux_host,
+    ),
 )
 
 rust_toolchain(
@@ -147,7 +153,102 @@ toolchain(
 
 rust_stdlib_filegroup(
     name = "rust_std_linux_arm64",
-    srcs = glob(["lib/rustlib/aarch64-unknown-linux-gnu/lib/*"]),
+    srcs = glob(
+        ["lib/rustlib/aarch64-unknown-linux-gnu/lib/*"],
+        # The Linux stdlib only exists on Linux hosts.
+        allow_empty = not _is_linux_host,
+    ),
+)
+
+# Define the macOS host Rust toolchains. These mirror the Linux host
+# definitions above but use the apple-darwin triples and dylib extension.
+
+rust_stdlib_filegroup(
+    name = "rust_std_mac_x64",
+    srcs = glob(
+        ["lib/rustlib/x86_64-apple-darwin/lib/*"],
+        allow_empty = True,  # Only present on x64 macOS hosts.
+    ),
+)
+
+rust_toolchain(
+    name = "rust_mac_x64_toolchain_base",
+    rustc = "//:bin/rustc",
+    rustc_lib = "//:rustc_lib",
+    clippy_driver = "//:bin/clippy-driver",
+    rust_std = "//:rust_std_mac_x64",
+    rust_doc = "//:bin/rustdoc",
+    rustfmt = "//:bin/rustfmt",
+    binary_ext = "",
+    staticlib_ext = ".a",
+    dylib_ext = ".dylib",
+    stdlib_linkflags = [],
+    exec_triple = "x86_64-apple-darwin",
+    target_triple = "x86_64-apple-darwin",
+)
+
+rust_toolchain_with_build_flags(
+    name = "rust_mac_x64_toolchain",
+    toolchain = ":rust_mac_x64_toolchain_base",
+    extra_rustc_flags = get_rustc_api_level_flags(),
+)
+
+toolchain(
+    name = "rust_mac_x64",
+    exec_compatible_with = [
+        build_config.host_platform_cpu_constraint,
+        build_config.host_platform_os_constraint,
+    ],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:macos",
+    ],
+    toolchain = ":rust_mac_x64_toolchain",
+    toolchain_type = "@rules_rust//rust:toolchain",
+)
+
+rust_stdlib_filegroup(
+    name = "rust_std_mac_arm64",
+    srcs = glob(
+        ["lib/rustlib/aarch64-apple-darwin/lib/*"],
+        allow_empty = True,  # Only present on arm64 macOS hosts.
+    ),
+)
+
+rust_toolchain(
+    name = "rust_mac_arm64_toolchain_base",
+    rustc = "//:bin/rustc",
+    rustc_lib = "//:rustc_lib",
+    clippy_driver = "//:bin/clippy-driver",
+    rust_std = "//:rust_std_mac_arm64",
+    rust_doc = "//:bin/rustdoc",
+    rustfmt = "//:bin/rustfmt",
+    binary_ext = "",
+    staticlib_ext = ".a",
+    dylib_ext = ".dylib",
+    stdlib_linkflags = [],
+    exec_triple = "aarch64-apple-darwin",
+    target_triple = "aarch64-apple-darwin",
+)
+
+rust_toolchain_with_build_flags(
+    name = "rust_mac_arm64_toolchain",
+    toolchain = ":rust_mac_arm64_toolchain_base",
+    extra_rustc_flags = get_rustc_api_level_flags(),
+)
+
+toolchain(
+    name = "rust_mac_arm64",
+    exec_compatible_with = [
+        build_config.host_platform_cpu_constraint,
+        build_config.host_platform_os_constraint,
+    ],
+    target_compatible_with = [
+        "@platforms//cpu:arm64",
+        "@platforms//os:macos",
+    ],
+    toolchain = ":rust_mac_arm64_toolchain",
+    toolchain_type = "@rules_rust//rust:toolchain",
 )
 
 rust_toolchain(
