@@ -11790,16 +11790,16 @@ rustc_library("iana-time-zone-v0_1_65") {
     deps += [ ":wasm-bindgen-v0_2_125" ]
     deps += [ ":log-v0_4_29" ]
   }
-  if (false) {
+  if (current_os == "android") {
     deps += [ ":android_system_properties-v0_1_5" ]
   }
-  if (false) {
+  if (current_os == "haiku" || current_os == "fuchsia") {
     deps += [ ":iana-time-zone-haiku-v0_1_2" ]
   }
-  if (false) {
+  if (current_os == "win") {
     deps += [ ":windows-core-v0_62_2" ]
   }
-  if (false) {
+  if (current_os == "mac") {
     deps += [ ":core-foundation-sys-v0_8_7" ]
   }
 
