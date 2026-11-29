@@ -337,7 +337,8 @@ _flag_configs = struct(
 def get_default_compile_flags_feature(
         clang_info,
         target_os,
-        sysroot = ""):
+        sysroot = "",
+        repo_name = ""):
     """Compute the special "default_compile_flags" feature().
 
     This feature is special because Bazel will place all its flags before all
@@ -531,13 +532,31 @@ def get_default_compile_flags_feature(
             # implicit dependency to all link actions when --driver-mode=g++
             # is used. For some reason, this doesn't work, so add an explicit
             # -lc++ here to work-around this.
+            #
+            # On macOS, the prebuilt Clang does not find libc++ in the
+            # SDK (the system libc++ is too old), so link the static
+            # libc++.a shipped with the toolchain explicitly, like the
+            # GN build does.
             flag_set(
                 actions = [
                     ACTION_NAMES.cpp_link_executable,
                     ACTION_NAMES.cpp_link_dynamic_library,
                     ACTION_NAMES.cpp_link_nodeps_dynamic_library,
                 ],
-                flag_groups = [flag_group(flags = ["-lc++"])] if is_host else [],
+                flag_groups = (
+                    [
+                        flag_group(
+                            flags = [
+                                # The macOS SDK's system libc++ is too old
+                                # for this tree; link the static libc++.a
+                                # shipped with the prebuilt Clang, matching
+                                # what the GN build does.
+                                "-nostdlib++",
+                                "{}lib/libc++.a".format(repo_name),
+                            ],
+                        ),
+                    ] if is_mac else ([flag_group(flags = ["-lc++"])] if is_host else [])
+                ),
                 with_features = [
                     with_feature_set(
                         features = ["clang_sanitizer"],

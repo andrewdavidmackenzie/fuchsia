@@ -69,7 +69,7 @@ def compute_clang_features(
 
     clang_tuple = to_clang_target_tuple(target_os, target_cpu)
 
-    default_compile_flags_feature = get_default_compile_flags_feature(clang_info, target_os, sysroot = sysroot)
+    default_compile_flags_feature = get_default_compile_flags_feature(clang_info, target_os, sysroot = sysroot, repo_name = repo_name)
 
     # A feature that adds a --target=<clang_tuple> to compiler and linker commands.
     target_system_name_feature = feature(

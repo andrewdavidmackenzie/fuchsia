@@ -20909,6 +20909,7 @@ rustc_library("security-framework-v3_7_0") {
   deps += [ ":security-framework-sys-v2_17_0" ]
   deps += [ ":core-foundation-sys-v0_8_7" ]
   deps += [ ":core-foundation-v0_10_0" ]
+  deps += [ ":bitflags-v2_13_0" ]
   deps += [ ":libc-v0_2_189" ]
   deps += [ ":log-v0_4_29" ]
 
