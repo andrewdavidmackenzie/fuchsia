@@ -260,9 +260,11 @@ def compute_clang_features(
         ),
     )
 
+    # The macOS linker (ld64) does not support -Wl,--Map=..., so only
+    # enable link map generation on other platforms.
     generate_linkmap_feature = feature(
         name = "generate_linkmap",
-        enabled = True,
+        enabled = target_os != "mac",
         flag_sets = [
             flag_set(
                 actions = action_names.all_link_actions,
