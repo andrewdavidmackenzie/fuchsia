@@ -30,7 +30,10 @@ _python_prebuilt_files = glob(
 exports_files(
     # Export these files for the benefit of the //build/bazel/toolchains/clang package.
     glob(["prebuilt/third_party/clang/**"]) +
-    glob(["prebuilt/third_party/sysroot/linux/**"]) +
+    glob(
+        ["prebuilt/third_party/sysroot/linux/**"],
+        allow_empty = True,  # No prebuilt Linux sysroot on macOS hosts.
+    ) +
 
     # Used by code generators in vendor/google:
     glob(["prebuilt/third_party/gn/*/gn"]) +
