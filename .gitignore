@@ -80,6 +80,7 @@ tables_generator_tests_*.txt
 
 ### Directories to be ignored across the tree
 .cipd/
+.cipd-client
 .idea/
 
 ### Top-level directories

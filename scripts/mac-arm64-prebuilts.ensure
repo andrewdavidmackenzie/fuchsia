@@ -62,6 +62,8 @@ fuchsia/third_party/rust/target/wasm32-unknown-unknown git_revision:8c0b4f67c9b4
 fuchsia/third_party/rust_bindgen/mac-arm64 git_revisions:6bbde80a916cd0591f452b1a061ed8f12281f277,5e63f2ce42db2c42f1d0012a3b5fa9c6113f750a-patch
 @Subdir prebuilt/third_party/rust_cargo_outdated/mac-arm64
 fuchsia/third_party/rust_cargo_outdated/mac-arm64 git_revision:e522710a7bcd7e8150152cc9c99037a09d33ed11
+@Subdir prebuilt/third_party/sysroot/ubuntu20.04
+fuchsia/third_party/sysroot/focal git_revision:1d35e3be9be587ed0de81ea4208be7cc01a7748c
 @Subdir prebuilt/third_party/tzres
 fuchsia/third_party/tzres version:2024a
 @Subdir prebuilt/third_party/ucd
