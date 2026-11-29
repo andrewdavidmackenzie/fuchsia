@@ -369,7 +369,10 @@ zx::result<> VnodeMinfs::ReadInternal(PendingWork* transaction, void* vdata, siz
     *actual = 0;
     return zx::ok();
   }
-  len = std::min(len, GetSize() - off);
+  // On platforms where size_t and uint64_t are distinct types (e.g. macOS,
+  // where size_t is unsigned long but uint64_t is unsigned long long),
+  // std::min's template deduction fails; cast so both arguments agree.
+  len = std::min(len, static_cast<size_t>(GetSize() - off));
 
 #ifdef __Fuchsia__
   if (auto status = InitVmo(); status.is_error()) {
