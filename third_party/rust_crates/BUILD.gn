@@ -6573,16 +6573,19 @@ rustc_library("cpufeatures-v0_3_0") {
   configs -= [ "//build/config/rust:2018_idioms" ]
 
   deps = []
-  if (current_cpu == "arm64" && false) {
+  if (current_cpu == "arm64" && current_os == "fuchsia") {
     deps += [ ":libc-v0_2_189" ]
   }
   if (current_cpu == "arm64" && current_os == "linux") {
     deps += [ ":libc-v0_2_189" ]
   }
-  if (current_cpu == "arm64" && false) {
+  if (current_cpu == "arm64" && current_os == "freebsd") {
     deps += [ ":libc-v0_2_189" ]
   }
-  if (false && current_os == "linux") {
+  if (current_cpu == "arm64" && current_os == "mac") {
+    deps += [ ":libc-v0_2_189" ]
+  }
+  if (current_cpu == "x64" && current_os == "linux") {
     deps += [ ":libc-v0_2_189" ]
   }
 
