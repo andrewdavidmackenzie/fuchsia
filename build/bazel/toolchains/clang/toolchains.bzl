@@ -7,6 +7,7 @@ C++ toolchain definitions for Clang.
 """
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load("@fuchsia_build_config//:defs.bzl", "build_config")
 load("@fuchsia_build_info//:args.bzl", fuchsia_target_cpu = "target_cpu")
 load("@rules_fuchsia//common:toolchains/clang/providers.bzl", "FuchsiaApiLevelInfo")
 load(
@@ -58,6 +59,12 @@ def define_host_prebuilt_clang_cc_toolchains(name, host_os, host_arch):
         sysroot_library_files_x64 = ["@//:linux_sysroot_libs_x64"]
         sysroot_library_files_arm64 = ["@//:linux_sysroot_libs_arm64"]
         sysroot_path = "prebuilt/third_party/sysroot/linux"
+    elif host_os == "mac":
+        sysroot_header_files = []
+        sysroot_library_files_x64 = []
+        sysroot_library_files_arm64 = []
+        # Use the macOS SDK as the sysroot for host compiles.
+        sysroot_path = build_config.mac_sdk_path
     else:
         sysroot_header_files = []
         sysroot_library_files_x64 = []

@@ -18774,11 +18774,11 @@ rustc_library("ring-v0_17_14") {
   deps += [ ":cfg-if-v1_0_4" ]
   deps += [ ":getrandom-v0_2_17" ]
   deps += [ ":untrusted-v0_9_0" ]
-  if (current_cpu == "arm64" && true && false) {
+  if (current_cpu == "arm64" && true && current_os == "win") {
     deps += [ ":windows-sys-v0_52_0" ]
   }
-  if (current_cpu == "arm64" && true && false &&
-      (false || current_os == "mac" || false || false || false)) {
+  if (current_cpu == "arm64" && true &&
+      (current_os == "mac" || current_os == "freebsd")) {
     deps += [ ":libc-v0_2_189" ]
   }
   if (((current_cpu == "arm64" && true) || (false && true)) &&

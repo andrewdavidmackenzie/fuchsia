@@ -228,6 +228,14 @@ def _fuchsia_build_config_repository_impl(repo_ctx):
 
     fuchsia_source_dir = _get_fuchsia_source_dir_relative_to_workspace(repo_ctx)
 
+    # On macOS hosts, the path to the macOS SDK that the prebuilt Clang
+    # should use as its sysroot. Discovered with xcrun.
+    mac_sdk_path = ""
+    if host_os == "mac":
+        xcrun_result = repo_ctx.execute(["xcrun", "--show-sdk-path"])
+        if xcrun_result.return_code == 0:
+            mac_sdk_path = xcrun_result.stdout.strip()
+
     defs_content = '''# Auto-generated DO NOT EDIT
 
 """Global information about this build's configuration."""
@@ -274,6 +282,10 @@ build_config = struct(
     # The path to the Fuchsia source directory, relative to the current
     # workspace root.
     fuchsia_source_dir = "{fuchsia_source_dir}",
+
+    # On macOS hosts, the path to the macOS SDK used as the Clang sysroot.
+    # Empty on other platforms.
+    mac_sdk_path = "{mac_sdk_path}",
 )
 '''.format(
         host_os = host_os,
@@ -288,6 +300,7 @@ build_config = struct(
         rbe_pool_name = rbe_config.pool_name,
         ninja_output_dir = ninja_output_dir,
         fuchsia_source_dir = fuchsia_source_dir,
+        mac_sdk_path = mac_sdk_path,
     )
 
     repo_ctx.file("WORKSPACE.bazel", "")
