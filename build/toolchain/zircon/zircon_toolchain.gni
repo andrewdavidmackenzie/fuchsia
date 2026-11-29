@@ -502,6 +502,14 @@ template("zircon_toolchain") {
       # Ninja thinks it's an additional output but it doesn't get created.
       debug_outfile = "{{output_dir}}/{{target_output_name}}.pdb"
       link_outputs = [ debug_outfile ]
+    } else if (invoker.os == "mac") {
+      # The macOS linker (ld64) supports none of --start-group/--end-group,
+      # --dependency-file or -Map; ninja tracks the rspfile inputs instead.
+      link_inputs = [
+        _rspfile_input,
+        "{{libs}}",
+        "{{solibs}}",
+      ]
     } else {
       link_inputs = [
         "-Wl,--start-group",

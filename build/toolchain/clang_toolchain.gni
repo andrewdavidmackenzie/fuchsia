@@ -528,7 +528,7 @@ template("clang_toolchain") {
       # The macOS linker (ld64) has no --Map support; skip the link map
       # file there.
       link_map_arg = ""
-      if (!is_mac) {
+      if (invoker.toolchain_os != "mac") {
         link_map_arg = "-Clink-args="
         if (invoker.toolchain_os != "fuchsia") {
           # On Fuchsia, lld is directly used to perform linking.
@@ -967,7 +967,7 @@ template("clang_toolchain") {
       # The macOS linker (ld64) supports neither --dependency-file nor
       # --Map; ninja still tracks link inputs via the rspfile.
       _link_depfile_map_flags = ""
-      if (!is_mac) {
+      if (invoker.toolchain_os != "mac") {
         _link_depfile_map_flags =
             " -Wl,--dependency-file=\"$depfile\" -Wl,--Map=\"$unstripped_outfile.map\""
       }
@@ -1056,7 +1056,7 @@ template("clang_toolchain") {
 
       # Use --start-group and --eng-group for binaries, except on Mac.
       # IMPORTANT: The trailing spaces in the replacement strings are critical!
-      if (is_mac) {
+      if (invoker.toolchain_os == "mac") {
         # ld64 does not support --start-group/--end-group.
         command = string_replace(command, "{{START_GROUP}}", "")
         command = string_replace(command, "{{END_GROUP}}", "")

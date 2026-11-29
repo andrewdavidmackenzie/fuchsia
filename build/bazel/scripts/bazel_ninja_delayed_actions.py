@@ -104,6 +104,14 @@ def main() -> int:
         bazel_paths.ninja_build_dir
     )
 
+    # On case-insensitive filesystems (macOS), some Bazel-internal step
+    # intermittently leaves a lowercase 'license' symlink in the workspace
+    # root, which shadows the //:license rules_license target (colliding
+    # with the LICENSE file) and breaks analysis. Remove it if present.
+    _phantom_license = bazel_paths.workspace / "license"
+    if _phantom_license.is_symlink():
+        _phantom_license.unlink()
+
     # load the BazelTargetInfos so that we can find which targets need to be built in order
     # to build the requested outputs.
     bazel_target_infos = BazelTargetInfosMap.create_from_build_dir(
