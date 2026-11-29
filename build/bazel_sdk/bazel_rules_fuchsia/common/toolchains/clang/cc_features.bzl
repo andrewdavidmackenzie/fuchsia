@@ -353,6 +353,9 @@ def get_default_compile_flags_feature(
     """
     is_host = clang_info.fuchsia_host_os == target_os
 
+    # ld64 (the macOS linker) does not support the ELF-only link flags.
+    is_mac = target_os == "mac"
+
     default_cflags = []
     default_conlyflags = []
     default_ccflags = []
@@ -458,12 +461,15 @@ def get_default_compile_flags_feature(
                     _flag_configs.driver_mode,
                     _flag_configs.color_diagnostics,
                     _flag_configs.no_frame_pointers,
-                    _flag_configs.linker_gc,
+                ] + (
+                    # ld64 uses -dead_strip instead of --gc-sections and
+                    # does not support --icf=all.
+                    [_flag_configs.linker_gc, _flag_configs.icf] if not is_mac else []
+                ) + [
                     _flag_configs.debuginfo,
                     _flag_configs.no_exceptions,
                     _flag_configs.no_rtti,
                     _flag_configs.pic,
-                    _flag_configs.icf,
                     _flag_configs.relpath_debug_info,
                 ]) + (
                     _iter_ldflags([

@@ -20841,17 +20841,48 @@ rustc_library("sec1-v0_8_1") {
   applicable_licenses = [ ":sec1-v0_8_1.license" ]
 }
 
-rustc_library("security-framework-v3_7_0") {
-  crate_name = "security_framework"
+rustc_library("security-framework-sys-v2_17_0") {
+  crate_name = "security_framework_sys"
   source_root =
-      "//third_party/rust_crates/empty/security-framework-3/src/lib.rs"
-  output_name = "security_framework-fa831a9f71751abd"
-  edition = "2015"
+      "//third_party/rust_crates/vendor/security-framework-sys-2.17.0/src/lib.rs"
+  output_name = "security_framework_sys-e1f4b721c789e02a"
+  edition = "2021"
   disable_clippy = true
   enforce_source_listing = false
   configs -= [ "//build/config/rust:2018_idioms" ]
 
   deps = []
+  deps += [ ":core-foundation-sys-v0_8_7" ]
+  deps += [ ":libc-v0_2_189" ]
+
+  rustenv = []
+
+  rustflags = [
+    "--cap-lints=allow",
+    "-Cmetadata=e1f4b721c789e02a",
+    "-Cextra-filename=-e1f4b721c789e02a",
+  ]
+
+  visibility = [ ":*" ]
+
+  applicable_licenses = [ "//build/licenses:fuchsia_license" ]
+}
+
+rustc_library("security-framework-v3_7_0") {
+  crate_name = "security_framework"
+  source_root =
+      "//third_party/rust_crates/vendor/security-framework-3.7.0/src/lib.rs"
+  output_name = "security_framework-fa831a9f71751abd"
+  edition = "2021"
+  disable_clippy = true
+  enforce_source_listing = false
+  configs -= [ "//build/config/rust:2018_idioms" ]
+
+  deps = []
+  deps += [ ":security-framework-sys-v2_17_0" ]
+  deps += [ ":core-foundation-sys-v0_8_7" ]
+  deps += [ ":libc-v0_2_189" ]
+  deps += [ ":log-v0_4_29" ]
 
   rustenv = []
 
