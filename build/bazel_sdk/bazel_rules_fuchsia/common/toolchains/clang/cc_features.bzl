@@ -536,7 +536,8 @@ def get_default_compile_flags_feature(
             # On macOS, the prebuilt Clang does not find libc++ in the
             # SDK (the system libc++ is too old), so link the static
             # libc++.a shipped with the toolchain explicitly, like the
-            # GN build does.
+            # GN build does. This is unconditional on mac since the
+            # system libc++ cannot be used at all there.
             flag_set(
                 actions = [
                     ACTION_NAMES.cpp_link_executable,
@@ -557,11 +558,6 @@ def get_default_compile_flags_feature(
                         ),
                     ] if is_mac else ([flag_group(flags = ["-lc++"])] if is_host else [])
                 ),
-                with_features = [
-                    with_feature_set(
-                        features = ["clang_sanitizer"],
-                    ),
-                ],
             ),
             # These are ldflags that will be added to dbg builds
             flag_set(
