@@ -990,7 +990,7 @@ template("clang_toolchain") {
       }
       command += "$linker_prefix $ld {{SOLINK_FLAGS}}{{ldflags}} -o \"$unstripped_outfile\"$_link_depfile_map_flags"
       command +=
-          " {{START_GROUP}}\"@$rspfile\" {{solibs}} {{END_GROUP}}{{libs}}"
+          " {{START_GROUP}}\"@$rspfile\" {{solibs}} {{END_GROUP}}{{libs}}{{frameworks}}"
       rspfile_content = "{{inputs}}"
 
       forward_variables_from(_link_concurrent_jobs, "*")
