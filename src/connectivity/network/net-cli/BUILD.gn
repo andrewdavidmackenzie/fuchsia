@@ -21,7 +21,6 @@ template("net_cli_lib") {
              "//src/connectivity/lib/fidl_fuchsia_net_stack_ext",
              "//src/connectivity/lib/net-types",
              "//src/connectivity/network/lib/netfilter",
-             "//src/connectivity/network/lib/pcap:pcap-compile",
              "//src/developer/lib/writer:lib",
              "//src/lib/network/fidl_fuchsia_net_ext",
              "//third_party/rust_crates:anyhow",
@@ -35,6 +34,12 @@ template("net_cli_lib") {
              "//third_party/rust_crates:serde_json",
              "//third_party/rust_crates:thiserror",
            ] + invoker.deps
+
+    # The pcap compile support binds the C libpcap library which is only
+    # built for Fuchsia and Linux hosts.
+    if (is_fuchsia || is_linux) {
+      deps += [ "//src/connectivity/network/lib/pcap:pcap-compile" ]
+    }
 
     test_deps = [
       "//src/connectivity/lib/net-declare",
