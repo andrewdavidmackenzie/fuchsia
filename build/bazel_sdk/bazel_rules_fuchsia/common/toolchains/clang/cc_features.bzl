@@ -552,8 +552,16 @@ def get_default_compile_flags_feature(
                                 # for this tree; link the static libc++.a
                                 # shipped with the prebuilt Clang, matching
                                 # what the GN build does.
+                                #
+                                # Unlike tool_paths entries, raw flag strings
+                                # are not rewritten by Bazel, so the path must
+                                # be spelled as it appears from the execroot
+                                # of the repository hosting the actions
+                                # (i.e. under external/ for a repository
+                                # rule-generated toolchain repo, or at the
+                                # execroot root for a main-repo toolchain).
                                 "-nostdlib++",
-                                "{}lib/libc++.a".format(repo_name),
+                                "external/{}/lib/libc++.a".format(repo_name) if repo_name else "lib/libc++.a",
                             ],
                         ),
                     ] if is_mac else ([flag_group(flags = ["-lc++"])] if is_host else [])

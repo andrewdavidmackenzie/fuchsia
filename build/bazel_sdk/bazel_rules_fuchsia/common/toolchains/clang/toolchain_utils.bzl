@@ -66,6 +66,7 @@ def compute_clang_features(
 
     is_linux = target_os == "linux"
     is_fuchsia = target_os == "fuchsia"
+    is_mac = target_os == "mac"
 
     clang_tuple = to_clang_target_tuple(target_os, target_cpu)
 
@@ -358,6 +359,21 @@ def compute_clang_features(
             ),
         )
 
+    if is_mac:
+        # Bazel's CcStrip action always invokes the toolchain's strip tool
+        # on Mach-O binaries with `-S -p`, but llvm-strip does not support
+        # the -p (preserve dates) option for Mach-O files. Enable the
+        # built-in `no_stripping` feature so the `<target>.stripped` output
+        # becomes a symlink to the unstripped binary instead (see
+        # //build/bazel/debug_symbols/README.md). The GN build performs its
+        # own stripping of host tools.
+        features.append(
+            feature(
+                name = "no_stripping",
+                enabled = True,
+            ),
+        )
+
     if fuchsia_api_level:
         if not is_fuchsia:
             fail('`fuchsia_api_level` is only supported when `target_os` is "fuchsia".')
@@ -458,6 +474,13 @@ def define_clang_runtime_filegroups(clang_constants):
             #   noexcept/
             #     ...
             #
+            # On macOS hosts, the package keeps its host libc++.a at the
+            # top level of lib/ (there is no per-target-tuple directory for
+            # the host), and the C++ toolchain links it explicitly (see
+            # get_default_compile_flags_feature() in cc_features.bzl), so it
+            # must be exposed to link actions as well. Other host packages
+            # have no such file there, and allow_empty keeps this a no-op.
+            native.glob(["lib/libc++.a"], allow_empty = True) +
             format_labels_list_to_target_tag_native_glob_select([
                 "lib/{clang_target_tuple}/**",
             ]) +
