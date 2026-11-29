@@ -525,13 +525,18 @@ template("clang_toolchain") {
                                         "{{DEPFILE}}",
                                         depfile)
 
-      link_map_arg = "-Clink-args="
-      if (invoker.toolchain_os != "fuchsia") {
-        # On Fuchsia, lld is directly used to perform linking.
-        # Elsewhere, the C compiler driver is used to perform linking.
-        link_map_arg += "-Wl,"
+      # The macOS linker (ld64) has no --Map support; skip the link map
+      # file there.
+      link_map_arg = ""
+      if (!is_mac) {
+        link_map_arg = "-Clink-args="
+        if (invoker.toolchain_os != "fuchsia") {
+          # On Fuchsia, lld is directly used to perform linking.
+          # Elsewhere, the C compiler driver is used to perform linking.
+          link_map_arg += "-Wl,"
+        }
+        link_map_arg += "--Map=\"{{UNSTRIPPED_OUTFILE}}.map\""
       }
-      link_map_arg += "--Map=\"{{UNSTRIPPED_OUTFILE}}.map\""
 
       command +=
           string_join(" ",
@@ -959,7 +964,14 @@ template("clang_toolchain") {
       }
       depfile = _link_common.depfile
       depsformat = "gcc"
-      command += "$linker_prefix $ld {{SOLINK_FLAGS}}{{ldflags}} -o \"$unstripped_outfile\" -Wl,--dependency-file=\"$depfile\" -Wl,--Map=\"$unstripped_outfile.map\""
+      # The macOS linker (ld64) supports neither --dependency-file nor
+      # --Map; ninja still tracks link inputs via the rspfile.
+      _link_depfile_map_flags = ""
+      if (!is_mac) {
+        _link_depfile_map_flags =
+            " -Wl,--dependency-file=\"$depfile\" -Wl,--Map=\"$unstripped_outfile.map\""
+      }
+      command += "$linker_prefix $ld {{SOLINK_FLAGS}}{{ldflags}} -o \"$unstripped_outfile\"$_link_depfile_map_flags"
       command +=
           " {{START_GROUP}}\"@$rspfile\" {{solibs}} {{END_GROUP}}{{libs}}"
       rspfile_content = "{{inputs}}"
@@ -1044,8 +1056,14 @@ template("clang_toolchain") {
 
       # Use --start-group and --eng-group for binaries, except on Mac.
       # IMPORTANT: The trailing spaces in the replacement strings are critical!
-      command = string_replace(command, "{{START_GROUP}}", "-Wl,--start-group ")
-      command = string_replace(command, "{{END_GROUP}}", "-Wl,--end-group ")
+      if (is_mac) {
+        # ld64 does not support --start-group/--end-group.
+        command = string_replace(command, "{{START_GROUP}}", "")
+        command = string_replace(command, "{{END_GROUP}}", "")
+      } else {
+        command = string_replace(command, "{{START_GROUP}}", "-Wl,--start-group ")
+        command = string_replace(command, "{{END_GROUP}}", "-Wl,--end-group ")
+      }
 
       # Expand BREADKPAD_NAME
       if (defined(breakpad_name)) {
