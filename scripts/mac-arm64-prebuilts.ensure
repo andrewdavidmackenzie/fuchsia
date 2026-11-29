@@ -72,6 +72,8 @@ infra/tools/luci/vpython3/mac-arm64 git_revision:d29aedef008537a54ca177ec0a7933a
 fuchsia/third_party/zoneinfo version:2024a
 @Subdir prebuilt/tools/artifacts
 fuchsia/infra/artifacts/mac-arm64 git_revision:d9c3abd336edaad5d1976bcf4cf686905c5905e4
+@Subdir prebuilt/tools/buildidtool/mac-arm64
+fuchsia/tools/buildidtool/mac-arm64 git_revision:f673fe3a81a95569429d4ac631a2c8c6a94ec052
 @Subdir prebuilt/tools/buildbucket
 infra/tools/bb/mac-arm64 git_revision:1e8a86e7a2aab9090d884944ab04db3cb717a23a
 @Subdir prebuilt/tools/cas
