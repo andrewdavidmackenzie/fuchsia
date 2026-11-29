@@ -17,6 +17,7 @@ load(
     "//build/bazel/toolchains:linux_sysroot.bzl",
     "linux_sysroot_headers",
     "linux_sysroot_libs",
+    "maybe_define_linux_sysroot_targets",
 )
 
 # This exclude is needed as there are files in the folder that have space
@@ -124,19 +125,9 @@ exports_files(
     [],
 )
 
-linux_sysroot_headers(
-    name = "linux_sysroot_headers",
-)
-
-linux_sysroot_libs(
-    name = "linux_sysroot_libs_x64",
-    sysroot_arch = "x86_64",
-)
-
-linux_sysroot_libs(
-    name = "linux_sysroot_libs_arm64",
-    sysroot_arch = "aarch64",
-)
+# The prebuilt Linux sysroot only exists (and is only needed) on Linux
+# hosts; macOS hosts compile against the macOS SDK instead.
+maybe_define_linux_sysroot_targets(build_config.host_os)
 
 filegroup(
     name = "prebuilt_python_files",

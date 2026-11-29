@@ -23,7 +23,6 @@ def linux_sysroot_headers(name, sysroot_path = _linux_sysroot):
     """Generates a filegroup() that exposes headers from a Linux sysroot.
 
     No attempt is made to filter headers based on CPU architecture.
-
     Args:
         name: name of the generated filegroup().
         sysroot_path: path to the top-level sysroot directory.
@@ -84,4 +83,27 @@ def linux_sysroot_libs(name, sysroot_arch, sysroot_path = _linux_sysroot):
             allow_empty = True,
         ),
         visibility = ["//visibility:public"],
+    )
+
+def maybe_define_linux_sysroot_targets(host_os):
+    """Defines the prebuilt Linux sysroot filegroups, on Linux hosts only.
+
+    The sysroot only exists (and is only needed) on Linux hosts; macOS
+    hosts compile against the macOS SDK instead.
+
+    Args:
+      host_os: Host os string using Fuchsia conventions (e.g. "linux").
+    """
+    if host_os != "linux":
+        return
+    linux_sysroot_headers(
+        name = "linux_sysroot_headers",
+    )
+    linux_sysroot_libs(
+        name = "linux_sysroot_libs_x64",
+        sysroot_arch = "x86_64",
+    )
+    linux_sysroot_libs(
+        name = "linux_sysroot_libs_arm64",
+        sysroot_arch = "aarch64",
     )

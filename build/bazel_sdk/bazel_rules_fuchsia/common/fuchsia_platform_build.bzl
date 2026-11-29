@@ -211,7 +211,10 @@ def _fuchsia_build_config_repository_impl(repo_ctx):
     host_tag = "%s-%s" % (host_os, host_arch)
     host_tag_alt = "%s_%s" % (host_os, host_arch)
 
-    host_os_constraint = "@platforms//os:" + host_os
+    host_os_constraint = "@platforms//os:" + {
+        # platforms//os uses "macos", Fuchsia conventions use "mac".
+        "mac": "macos",
+    }.get(host_os, host_os)
 
     host_cpu_constraint = "@platforms//cpu:" + {
         "x64": "x86_64",
