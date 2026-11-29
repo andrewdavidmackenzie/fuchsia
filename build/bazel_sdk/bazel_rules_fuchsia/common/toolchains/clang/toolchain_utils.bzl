@@ -26,6 +26,10 @@ load(
     "get_fuchsia_api_level_feature",
 )
 load(
+    "//common:platforms/utils.bzl",
+    "to_bazel_os_name",
+)
+load(
     "//common:toolchains/clang/clang_utils.bzl",
     "format_labels_list_to_target_tag_native_glob_select",
     "to_clang_target_tuple",
@@ -726,14 +730,19 @@ def generate_clang_cc_toolchain(
         toolchain_identifier = "prebuilt_clang",
     )
 
+    # The platforms repository uses canonical Bazel OS names (e.g. "macos"
+    # where Fuchsia conventions say "mac").
+    _host_platforms_os = to_bazel_os_name(host_os)
+    _target_platforms_os = to_bazel_os_name(target_os)
+
     native.toolchain(
         name = name + "_cc_toolchain",
         exec_compatible_with = [
-            "@platforms//os:" + host_os,
+            "@platforms//os:" + _host_platforms_os,
             "@platforms//cpu:" + host_arch,
         ],
         target_compatible_with = [
-            "@platforms//os:" + target_os,
+            "@platforms//os:" + _target_platforms_os,
             "@platforms//cpu:" + target_arch,
         ] + extra_target_compatible_with,
         toolchain = ":" + name,

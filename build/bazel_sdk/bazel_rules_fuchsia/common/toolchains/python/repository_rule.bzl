@@ -206,7 +206,6 @@ exec "${{_SCRIPT_DIR}}/{python3_real}" -S -s "$@"
         # repo_ctx.os.name is "mac os x" on macOS, but the platforms
         # repository constraint is named "macos".
         host_os = "macos"
-
     host_cpu = repo_ctx.os.arch
     host_cpu = _CPU_MAP.get(host_cpu, host_cpu)
 

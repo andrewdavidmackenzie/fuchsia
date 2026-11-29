@@ -24,6 +24,7 @@ _TO_FUCHSIA_CPU_MAP = {
 
 _FUCHSIA_OS_TO_BAZEL_OS = {
     "win": "windows",
+    "mac": "macos",
 }
 
 _TO_BAZEL_CPU_MAP = {
