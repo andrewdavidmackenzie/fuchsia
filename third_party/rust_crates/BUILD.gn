@@ -6395,7 +6395,7 @@ rustc_library("const-oid-v0_9_6") {
 
 rustc_library("core-foundation-sys-v0_8_7") {
   crate_name = "core_foundation_sys"
-  source_root = "//third_party/rust_crates/empty/core-foundation-sys/src/lib.rs"
+  source_root = "//third_party/rust_crates/vendor/core-foundation-sys-0.8.7/src/lib.rs"
   output_name = "core_foundation_sys-6927fb967bafc451"
   edition = "2015"
   disable_clippy = true
