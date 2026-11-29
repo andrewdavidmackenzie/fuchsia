@@ -179,12 +179,8 @@ function fullhelp {
 }
 
 function check_running_on_supported_platform {
-  if [[ "$(uname -s)" == "Darwin" ]] && [[ "${FX_ALLOW_DARWIN:-}" != "1" ]]; then
-    fx-error "This tool is no longer supported on macOS per go/fuchsia-on-mac."
-    fx-error "This fork is working toward macOS aarch64 host support;"
-    fx-error "set FX_ALLOW_DARWIN=1 to proceed at your own risk."
-    exit 1
-  fi
+  # macOS aarch64 host support is being restored in this fork; see FORK.md.
+  :
 }
 
 function check_running_in_agent_sandbox {

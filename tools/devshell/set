@@ -168,12 +168,6 @@ function main {
     set -- "$@" "$arg"
   done
 
-  if [[ "$(uname)" == [Dd]arwin ]]; then
-    fx-error "Building Fuchsia on macOS is not supported."
-    fx-error "Please see http://go/local-platform-support-prd for details."
-    exit 1
-  fi
-
   # Cache the compiled executable for later invocations.
   readonly exe_path="${FX_CACHE_DIR}/fx-set"
   readonly revision_file="${FX_CACHE_DIR}/fx-set-revision"
