@@ -13,6 +13,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import typing as T
 from pathlib import Path
 
@@ -129,6 +130,19 @@ def bazel_warm_up(bazel_launcher: build_utils.BazelLauncher) -> int:
     ret = bazel_launcher.run_bazel_command(
         ["query", "//build/bazel/warm_up:BUILD.bazel"]
     )
+    # Bazel module-graph re-resolution is flaky on macOS hosts right after
+    # the workspace symlink farm is rewritten: the query can fail with
+    # "MODULE.bazel expected but not found at external/<repo>+/", and the
+    # daemon stays wedged in that state until restarted. Retry the query
+    # with a daemon shutdown in between, which always clears it.
+    for _ in range(5):
+        if ret.returncode == 0:
+            return 0
+        bazel_launcher.run_bazel_command(["shutdown"])
+        time.sleep(2)
+        ret = bazel_launcher.run_bazel_command(
+            ["query", "//build/bazel/warm_up:BUILD.bazel"]
+        )
     if ret.returncode != 0:
         print(
             f"""ERROR: Something is wrong with the Bazel workspace!!
