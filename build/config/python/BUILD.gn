@@ -2,9 +2,8 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-assert(
-    is_host && is_linux,
-    "Fuchsia's Python C extension configuration is only compatible with Linux hosts")
+assert(is_host,
+       "Fuchsia's Python C extension configuration is only for host toolchains")
 
 action("generate_python_api_symbols") {
   script = "${root_out_dir}/generate_python_api_symbols"
@@ -29,9 +28,15 @@ config("python_c_extension_shared_lib_config") {
   cflags = [ "-I" + rebase_path("${python_include_dir}/python${python_version}",
                                 root_build_dir) ]
 
-  python_api_symbols_linker_script =
-      get_target_outputs(":generate_python_api_symbols")
-  python_api_symbols_linker_script =
-      rebase_path(python_api_symbols_linker_script[0], root_build_dir)
-  ldflags = [ "-Wl,-T," + python_api_symbols_linker_script ]
+  if (current_os != "mac") {
+    # The ELF version script restricts exported symbols to the Python API.
+    # macOS uses -undefined,dynamic_lookup instead (see
+    # //build/config/mac:symbol_dynamic_lookup_undefined) and has no
+    # equivalent for -T linker scripts.
+    python_api_symbols_linker_script =
+        get_target_outputs(":generate_python_api_symbols")
+    python_api_symbols_linker_script =
+        rebase_path(python_api_symbols_linker_script[0], root_build_dir)
+    ldflags = [ "-Wl,-T," + python_api_symbols_linker_script ]
+  }
 }

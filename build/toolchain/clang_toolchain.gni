@@ -301,6 +301,8 @@ template("clang_toolchain") {
     # Compute default dynamic library extension
     if (invoker.toolchain_os == "win") {
       _dylib_extension = ".dll"
+    } else if (invoker.toolchain_os == "mac") {
+      _dylib_extension = ".dylib"
     } else if (invoker.toolchain_os == "fuchsia" ||
                invoker.toolchain_os == "linux") {
       _dylib_extension = ".so"

@@ -103,7 +103,9 @@ declare_args() {
 
   # TODO(https://fxbug.dev/42101274): Use DWARF 4 for the kernel proper and physboot
   # until the GDB used by kernel developers fully supports DWARF 5.
-  if (is_kernel) {
+  # TODO(https://fxbug.dev/42168542): Use DWARF 4 on macOS to avoid the warning
+  # reported by lld.
+  if (is_kernel || is_mac) {
     dwarf_version = 4
   }
 }

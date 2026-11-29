@@ -326,7 +326,7 @@ template("test_spec") {
       # mac tests.
       if (is_fuchsia || is_kernel) {
         _test_environments = basic_envs
-      } else if (is_linux) {
+      } else if (is_linux || is_mac) {
         _test_environments = [ host_env ]
       } else {
         assert(false, "$current_os not supported")

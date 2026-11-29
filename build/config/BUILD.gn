@@ -41,6 +41,18 @@ config("language") {
   cflags_cc = [ "-std=c++$fuchsia_cxx_version" ]
   defines = []
 
+  if (current_os == "mac") {
+    # macOS needs this to not complain about C++17isms that older macOS
+    # system libc++ doesn't support.  But we use our own toolchain's static
+    # libc++ anyway.
+    cflags_cc += [ "-faligned-allocation" ]
+
+    # libc++ headers mark some symbols as unavailable on macOS by default
+    # because the system libc++ doesn't support them.  But we use our own
+    # toolchain's static libc++ anyway.
+    defines += [ "_LIBCPP_DISABLE_AVAILABILITY" ]
+  }
+
   # Pass the same C/C++ flags to the Objective-C/C++ compiler.
   cflags_objc = cflags_c
   cflags_objcc = cflags_cc
@@ -70,7 +82,11 @@ compiler_config("color_diagnostics") {
   # GCC correctly defaults this from the terminal, so leave it alone.
   if (!is_gcc) {
     c_family_flags = [ "-fcolor-diagnostics" ]
-    linker_flags = [ "--color-diagnostics" ]
+
+    # The macOS linker does not support `--color-diagnostics`.
+    if (current_os != "mac") {
+      linker_flags = [ "--color-diagnostics" ]
+    }
   }
 }
 
@@ -98,11 +114,15 @@ compiler_config("stack-size-section") {
     c_family_flags = [ "-fstack-size-section" ]
   }
 
-  rustflags = [ "-Zemit-stack-sizes" ]
+  # The macOS linker does not accept these flags (see the pre-mac-removal
+  # is_mac guard in fxbug.dev/434231527).
+  if (!is_mac) {
+    rustflags = [ "-Zemit-stack-sizes" ]
 
-  # TODO(https://fxbug.dev/434231527): Remove the --stack-size-section
-  # workaround once rustc does this.
-  rust_linker_llvm_flags = [ "--stack-size-section" ]
+    # TODO(https://fxbug.dev/434231527): Remove the --stack-size-section
+    # workaround once rustc does this.
+    rust_linker_llvm_flags = [ "--stack-size-section" ]
+  }
 }
 
 config("stack-clash-protection") {
@@ -173,6 +193,8 @@ config("compiler") {
   } else {
     if (current_os == "linux") {
       configs += [ "//build/config/linux:compiler" ]
+    } else if (current_os == "mac") {
+      configs += [ "//build/config/mac:compiler" ]
     } else if (current_cpu == "wasm32" && current_os == "unknown") {
       configs += [ "//build/config/wasm:compiler" ]
     }
@@ -414,7 +436,10 @@ compiler_config("linker_gc.linker") {
 
   # These are the link-time flags to take advantage of the code generation
   # flags in config("linker_gc.compiler").
-  if (is_pecoff) {
+  if (current_os == "mac") {
+    # The macOS linker's equivalent of --gc-sections.
+    linker_flags = [ "-dead_strip" ]
+  } else if (is_pecoff) {
     linker_flags = [ "/opt:ref" ]
   } else {
     linker_flags = [ "--gc-sections" ]
@@ -444,7 +469,7 @@ config("default_linker_gc") {
 compiler_config("linker_string_merging") {
   if (is_pecoff) {
     linker_flags = [ "/opt:lldtailmerge" ]
-  } else {
+  } else if (current_os != "mac") {
     linker_flags = [ "-O2" ]
   }
 }
@@ -1258,7 +1283,12 @@ config("symbol_visibility_hidden") {
 }
 
 compiler_config("symbol_no_undefined") {
-  linker_flags = [ "--no-undefined" ]
+  if (current_os == "mac") {
+    # The macOS linker's equivalent of --no-undefined.
+    linker_flags = [ "-undefined,error" ]
+  } else {
+    linker_flags = [ "--no-undefined" ]
+  }
 }
 
 config("shared_library_config") {
@@ -1266,6 +1296,8 @@ config("shared_library_config") {
     configs = [ "//build/config/fuchsia:shared_library_config" ]
   } else if (current_os == "linux") {
     cflags = [ "-fPIC" ]
+  } else if (current_os == "mac") {
+    configs = [ "//build/config/mac:mac_dynamic_flags" ]
   }
 }
 
@@ -1274,11 +1306,20 @@ config("executable_config") {
 
   if (current_os == "fuchsia") {
     configs += [ "//build/config/fuchsia:executable_config" ]
+  } else if (current_os == "mac") {
+    configs += [
+      "//build/config/mac:mac_dynamic_flags",
+      "//build/config/mac:mac_executable_flags",
+    ]
   }
 }
 
 config("default_libs") {
   configs = []
+
+  if (current_os == "mac") {
+    configs += [ "//build/config/mac:default_libs" ]
+  }
 }
 
 compiler_config("werror") {
@@ -1297,7 +1338,10 @@ compiler_config("werror") {
 
     # New versions of C++ often include new deprecations, so treat them as
     # warnings by default.
-    if (experimental_cxx_version != false) {
+    if (experimental_cxx_version != false ||
+        # TODO(https://fxbug.dev/327227416): Remove after addressing
+        # Xcode-specific deprecation warnings.
+        is_mac) {
       cflags += [ "-Wno-error=deprecated-declarations" ]
     }
   }

@@ -31,6 +31,18 @@ template("python_c_extension_shared_lib") {
     if (!defined(invoker.deps)) {
       deps = []
     }
-    deps += [ "//build/config/python:generate_python_api_symbols" ]
+    if (host_os != "mac") {
+      # The API symbols script is generated with llvm-readelf from ELF
+      # objects and consumed via a -T linker script; neither exists on macOS.
+      deps += [ "//build/config/python:generate_python_api_symbols" ]
+    }
+
+    if (host_os == "mac") {
+      configs += [ "//build/config/mac:symbol_dynamic_lookup_undefined" ]
+
+      # For mac the usual naming convention is to have .dylib as the extension.
+      # However, Python only expects C extensions to have a .so extension.
+      output_extension = "so"
+    }
   }
 }

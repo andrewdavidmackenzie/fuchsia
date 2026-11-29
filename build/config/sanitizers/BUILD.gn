@@ -181,7 +181,7 @@ compiler_config("asan-use-after-return-never") {
 
 sanitizer_rustflags("asan.rustflags") {
   variant = "asan"
-  shared_runtime = is_fuchsia
+  shared_runtime = is_fuchsia || is_mac
 }
 
 sanitizer_default_options("asan_default_options") {
@@ -354,7 +354,7 @@ variant("ubsan") {
 
 sanitizer_rustflags("ubsan.rustflags") {
   variant = "ubsan"
-  shared_runtime = is_fuchsia
+  shared_runtime = is_fuchsia || is_mac
 }
 
 sanitizer_default_options("ubsan_default_options") {

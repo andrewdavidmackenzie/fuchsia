@@ -123,13 +123,15 @@ write_file(rustc_version_file, rustc_version_string)
 
 assert(current_os == "linux" || current_os == "fuchsia" ||
            (current_os == "unknown" && current_cpu == "wasm32") ||
-           current_os == "win" || current_os == "uefi",
+           current_os == "win" || current_os == "uefi" || current_os == "mac",
        "current_os was neither linux, win, uefi, wasm32, unknown, nor fuchsia")
 assert(
     current_cpu == "x64" || current_cpu == "arm64" || current_cpu == "wasm32" ||
     current_cpu == "riscv64" || current_cpu == "arm")
 if (current_os == "linux") {
   _suffix = "unknown-linux-gnu"
+} else if (current_os == "mac") {
+  _suffix = "apple-darwin"
 } else if (current_os == "win") {
   _suffix = "windows-msvc"
 } else if (current_os == "uefi") {

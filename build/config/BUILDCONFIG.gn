@@ -82,7 +82,7 @@ if (target_os == "fuchsia") {
   assert(false, "Target OS not supported")
 }
 
-if (host_os == "linux") {
+if (host_os == "linux" || host_os == "mac") {
   host_toolchain = "//build/toolchain:host_${host_cpu}"
 } else {
   assert(false, "Host OS not supported")
@@ -1129,8 +1129,8 @@ if (current_os == "fuchsia") {
   is_dwarf = true
   is_elf = true
 } else if (current_os == "mac") {
-  assert(
-      "MacOS is not supported by the Fuchsia build, see https://fxbug.dev/408241554")
+  is_mac = true
+  is_dwarf = true
 } else if (current_os == "win") {
   is_win = true
   is_pecoff = true
@@ -1462,6 +1462,9 @@ if (zircon_toolchain == false) {
     ]
   }
 
+  if (is_mac) {
+    default_common_binary_configs += [ "//build/config/mac:compiler" ]
+  }
   if (is_linux) {
     default_common_binary_configs += [
       "//build/config/linux:compiler",
@@ -3256,7 +3259,9 @@ template("_fuchsia_shared_library") {
       output_name = _prefixless
     }
     if (!defined(output_extension)) {
-      if (current_os == "win") {
+      if (current_os == "mac") {
+        output_extension = "dylib"
+      } else if (current_os == "win") {
         output_extension = "dll"
       } else if (current_os == "unknown" && current_cpu == "wasm32") {
         output_extension = "wasm"
@@ -3951,7 +3956,9 @@ template("executable") {
           os = current_os
           debug = rebased_debug_file
           dist = rebased_output_file
-          elf_build_id = _rebased_elf_build_id_file
+          if (current_os != "mac") {
+            elf_build_id = _rebased_elf_build_id_file
+          }
           if (output_breakpad_syms && current_os == "fuchsia") {
             breakpad = rebase_path("${output_file}.sym", root_build_dir)
           }
@@ -3968,7 +3975,9 @@ template("executable") {
             dest_path = "bin/$output_name"
           }
           debug = rebased_debug_file
-          elf_build_id_file = _rebased_elf_build_id_file
+          if (current_os != "mac") {
+            elf_build_id_file = _rebased_elf_build_id_file
+          }
           if (output_breakpad_syms && current_os == "fuchsia") {
             breakpad = rebase_path("${output_file}.sym", root_build_dir)
           }
@@ -4108,7 +4117,9 @@ template("loadable_module") {
       output_name = target_name
     }
     if (!defined(output_extension)) {
-      if (current_os == "win") {
+      if (current_os == "mac") {
+        output_extension = "dylib"
+      } else if (current_os == "win") {
         output_extension = "dll"
       } else {
         output_extension = "so"
@@ -4465,6 +4476,9 @@ template("rust_proc_macro") {
       }
     }
     _output_extension = "so"
+    if (host_os == "mac") {
+      _output_extension = "dylib"
+    }
     _rlib_so_path =
         "$_searchdir_path/lib${invoker.output_name}.$_output_extension"
     _rmeta_path = "${_searchdir_path}/lib${invoker.output_name}.rmeta"

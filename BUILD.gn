@@ -159,6 +159,10 @@ if (enable_delayed_bazel_actions != "") {
 
 # Validate that this file is only ever processed in the default toolchain, and
 # then we can start the actual work of the file.
+if (host_os == "mac") {
+  import("//build/config/mac/mac_sdk.gni")
+}
+
 assert(
     current_toolchain == default_toolchain,
     "The root build file (//BUILD.gn) can only be processed in the `default_toolchain`.")
