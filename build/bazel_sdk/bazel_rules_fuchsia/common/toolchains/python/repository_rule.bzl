@@ -202,6 +202,10 @@ exec "${{_SCRIPT_DIR}}/{python3_real}" -S -s "$@"
     host_os = repo_ctx.os.name.lower()
     if host_os.startswith("windows"):
         host_os = "windows"
+    elif host_os.startswith("mac"):
+        # repo_ctx.os.name is "mac os x" on macOS, but the platforms
+        # repository constraint is named "macos".
+        host_os = "macos"
 
     host_cpu = repo_ctx.os.arch
     host_cpu = _CPU_MAP.get(host_cpu, host_cpu)
