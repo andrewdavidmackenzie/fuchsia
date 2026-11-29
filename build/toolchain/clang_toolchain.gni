@@ -191,16 +191,22 @@ template("clang_toolchain") {
 
     forward_variables_from(invoker, [ "use_strip" ])
     if (use_strip) {
-      strip = "${prefix}/llvm-objcopy"
-      if (output_breakpad_syms && invoker.toolchain_os == "fuchsia") {
-        dump_syms = breakpad_dump_syms
+      if (invoker.toolchain_os == "mac") {
+        # llvm-objcopy supports neither --keep-section nor --strip-all
+        # reliably for Mach-O; use llvm-strip with -Sx instead.
+        strip = "${prefix}/llvm-strip"
+      } else {
+        strip = "${prefix}/llvm-objcopy"
+        if (output_breakpad_syms && invoker.toolchain_os == "fuchsia") {
+          dump_syms = breakpad_dump_syms
 
-        # The breakpad module name for executables and loadable modules.
-        breakpad_name = "<_>"
-      }
-      if (output_gsym && invoker.toolchain_os == "fuchsia") {
-        # TODO(https://fxbug.dev/42136235): enable for other targets.
-        gsymutil = "${prefix}/llvm-gsymutil"
+          # The breakpad module name for executables and loadable modules.
+          breakpad_name = "<_>"
+        }
+        if (output_gsym && invoker.toolchain_os == "fuchsia") {
+          # TODO(https://fxbug.dev/42136235): enable for other targets.
+          gsymutil = "${prefix}/llvm-gsymutil"
+        }
       }
     }
 
@@ -420,8 +426,14 @@ template("clang_toolchain") {
           }
         }
 
-        # TODO(https://fxbug.dev/42137337): Strip .rustc section from packaged dylibs.
-        command_suffix += " && {{REMOTE_STRIP_PREFIX}}$strip {{STRIP_ARGS}} \"{{UNSTRIPPED_OUTFILE}}\" \"$outfile\""
+        if (invoker.toolchain_os == "mac") {
+          # llvm-strip writes to a named output with -o rather than a
+          # second positional argument.
+          command_suffix += " && {{REMOTE_STRIP_PREFIX}}$strip {{STRIP_ARGS}} \"{{UNSTRIPPED_OUTFILE}}\" -o \"$outfile\""
+        } else {
+          # TODO(https://fxbug.dev/42137337): Strip .rustc section from packaged dylibs.
+          command_suffix += " && {{REMOTE_STRIP_PREFIX}}$strip {{STRIP_ARGS}} \"{{UNSTRIPPED_OUTFILE}}\" \"$outfile\""
+        }
 
         if (use_buildidtool) {
           buildid_stampfile = "${outfile}.build-id.stamp"
@@ -561,7 +573,12 @@ template("clang_toolchain") {
 
       # Append command suffix and expand {{STRIP_ARGS}} and
       # {{REMOTE_STRIP_PREFIX}}
-      _strip_args = "--strip-all --keep-section=.rustc"
+      if (invoker.toolchain_os == "mac") {
+        # -Sx works with llvm-strip for Mach-O binaries.
+        _strip_args = "-Sx"
+      } else {
+        _strip_args = "--strip-all --keep-section=.rustc"
+      }
       command += string_replace(_link_common.command_suffix,
                                 "{{STRIP_ARGS}}",
                                 _strip_args)

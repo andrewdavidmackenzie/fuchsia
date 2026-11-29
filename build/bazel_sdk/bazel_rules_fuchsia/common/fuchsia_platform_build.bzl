@@ -10,7 +10,7 @@ load(
     "get_fuchsia_host_os",
 )
 load(
-    "//common:platforms/utils.bzl",
+    "//common/platforms:utils.bzl",
     "to_bazel_os_name",
 )
 load(

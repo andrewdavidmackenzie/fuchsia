@@ -26,7 +26,7 @@ load(
     "get_fuchsia_api_level_feature",
 )
 load(
-    "//common:platforms/utils.bzl",
+    "//common/platforms:utils.bzl",
     "to_bazel_os_name",
 )
 load(
