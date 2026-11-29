@@ -491,11 +491,16 @@ def get_default_compile_flags_feature(
             # case.
 
             # Apply --no-undefined unconditionally to executables.
+            # ld64 uses -undefined,error instead.
             flag_set(
                 actions = [ACTION_NAMES.cpp_link_executable],
                 flag_groups = _iter_ldflags([
                     _flag_configs.symbol_no_undefined,
-                ]),
+                ]) if not is_mac else [
+                    flag_group(
+                        flags = ["-Wl,-undefined,error"],
+                    ),
+                ],
             ),
             # Apply --no-undefined to shared libraries only when no
             # clang sanitizers are used on the host.
@@ -506,7 +511,11 @@ def get_default_compile_flags_feature(
                 ],
                 flag_groups = _iter_ldflags([
                     _flag_configs.symbol_no_undefined,
-                ]),
+                ]) if not is_mac else [
+                    flag_group(
+                        flags = ["-Wl,-undefined,error"],
+                    ),
+                ],
                 with_features = [
                     with_feature_set(
                         not_features = ["clang_sanitizer"],
