@@ -240,11 +240,11 @@ fit::result<Error, Registers> CfiUnwinder::ConvertTo32BitIfNeeded(uint64_t pc,
                                 maybe_32bit.error_value().msg().c_str()));
       }
     } else {
-      return fit::error(Error("next module at 0x%lx is not 32 bit!\n", next_module.load_address()));
+      return fit::error(Error("next module at 0x%" PRIx64 " is not 32 bit!\n", next_module.load_address()));
     }
   }
 
-  return fit::error(Error("Invalid input: current.arch = %d, pc = 0x%lx\n", current.arch(), pc));
+  return fit::error(Error("Invalid input: current.arch = %d, pc = 0x%" PRIx64 "\n", current.arch(), pc));
 }
 
 fit::result<Error, CfiUnwinder::CfiModuleRef> CfiUnwinder::GetCfiModuleInfoForPc(uint64_t pc) {
