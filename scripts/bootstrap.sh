@@ -79,6 +79,12 @@ for patch in "${FUCHSIA_DIR}"/scripts/patches/*.patch; do
   fi
 done
 
+# Resolve case-insensitive filename collisions inside submodules (macOS;
+# the resolver is a no-op on case-sensitive filesystems).
+log "Resolving submodule filename case collisions..."
+python3 "${FUCHSIA_DIR}/scripts/fix-submodule-case-collisions.py" \
+  "${FUCHSIA_DIR}/third_party/android/platform/bionic"
+
 # 3. integration repository and jiri stubs. The revision matches the one
 #    scripts/bootstrap-macos-arm64.sh pins; update both together.
 INTEGRATION_REVISION=3dd6fa29fdb878c4e0a566179533f66e4ac63b7a

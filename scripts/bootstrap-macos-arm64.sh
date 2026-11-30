@@ -98,6 +98,15 @@ for patch in "${FUCHSIA_DIR}"/scripts/patches/*.patch; do
   fi
 done
 
+# Resolve case-insensitive filename collisions inside submodules (macOS;
+# the resolver is a no-op on case-sensitive filesystems). Bionic's uapi
+# headers contain e.g. xt_CONNMARK.h and xt_connmark.h, which collapse
+# into one physical file here and leave one of the two names with the
+# wrong content.
+log "Resolving submodule filename case collisions..."
+python3 "${FUCHSIA_DIR}/scripts/fix-submodule-case-collisions.py" \
+  "${FUCHSIA_DIR}/third_party/android/platform/bionic"
+
 # 4. integration repo and jiri stubs.
 if [ ! -d integration/.git ]; then
   log "Cloning integration repository..."
