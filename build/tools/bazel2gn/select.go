@@ -19,6 +19,7 @@ const defaultBazelSelectCondition = "//conditions:default"
 var bazelSelectConditionToGN = map[string]string{
 	"@platforms//os:fuchsia":                            "is_fuchsia",
 	"@platforms//os:linux":                              "is_linux",
+	"@platforms//os:macos":                              "is_mac",
 	"@platforms//cpu:x86_64":                            `current_cpu == "x64"`,
 	"@platforms//cpu:arm64":                             `current_cpu == "arm64"`,
 	"@platforms//cpu:riscv64":                           `current_cpu == "riscv64"`,
@@ -30,6 +31,8 @@ var bazelSelectConditionToGN = map[string]string{
 	"//build/bazel/platforms:is_fuchsia_riscv64":        `is_fuchsia && current_cpu == "riscv64"`,
 	"//build/bazel/platforms:is_linux_x64":              `is_linux && current_cpu == "x64"`,
 	"//build/bazel/platforms:is_linux_arm64":            `is_linux && current_cpu == "arm64"`,
+	"//build/bazel/platforms:is_macos_x64":              `is_mac && current_cpu == "x64"`,
+	"//build/bazel/platforms:is_macos_arm64":            `is_mac && current_cpu == "arm64"`,
 }
 
 // Returns true iff select call or conditional expression are found in the subtree of `expr`.

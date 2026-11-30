@@ -61,6 +61,24 @@ AARCH64_SRCS = [
 ]
 
 # @bazel2gn:transformer=file_paths
+# On macOS hosts, the ELF-format linux64 assembly assembles to empty
+# objects; ring's own build uses the ios64 perlasm format for all
+# Apple ABI targets (see ASM_TARGETS in ring's build.rs).
+AARCH64_MACOS_SRCS = [
+    "//third_party/rust_crates/vendor/ring-0.17.14:pregenerated/aesv8-armx-ios64.S",
+    "//third_party/rust_crates/vendor/ring-0.17.14:pregenerated/ghashv8-armx-ios64.S",
+    "//third_party/rust_crates/vendor/ring-0.17.14:pregenerated/chacha-armv8-ios64.S",
+    "//third_party/rust_crates/vendor/ring-0.17.14:pregenerated/chacha20_poly1305_armv8-ios64.S",
+    "//third_party/rust_crates/vendor/ring-0.17.14:pregenerated/vpaes-armv8-ios64.S",
+    "//third_party/rust_crates/vendor/ring-0.17.14:pregenerated/armv8-mont-ios64.S",
+    "//third_party/rust_crates/vendor/ring-0.17.14:pregenerated/p256-armv8-asm-ios64.S",
+    "//third_party/rust_crates/vendor/ring-0.17.14:pregenerated/ghash-neon-armv8-ios64.S",
+    "//third_party/rust_crates/vendor/ring-0.17.14:pregenerated/aesv8-gcm-armv8-ios64.S",
+    "//third_party/rust_crates/vendor/ring-0.17.14:pregenerated/sha256-armv8-ios64.S",
+    "//third_party/rust_crates/vendor/ring-0.17.14:pregenerated/sha512-armv8-ios64.S",
+]
+
+# @bazel2gn:transformer=file_paths
 HEADERS = [
     "ring_core_generated/prefix_symbols.h",
     "ring_core_generated/prefix_symbols_asm.h",
@@ -93,6 +111,10 @@ HEADERS = [
 fx_cc_library(
     name = "ring-core",
     srcs = COMMON_SRCS + select({
+        # macOS arm64 hosts must use the ios64 (Mach-O) assembly; this
+        # condition is a strict specialization of @platforms//cpu:arm64,
+        # so it takes precedence over it on macOS.
+        "//build/bazel/platforms:is_macos_arm64": AARCH64_MACOS_SRCS + ARM64_AND_X64_SRCS,
         "@platforms//cpu:x86_64": X86_64_SRCS + ARM64_AND_X64_SRCS,
         "@platforms//cpu:arm64": AARCH64_SRCS + ARM64_AND_X64_SRCS,
         "//conditions:default": [],

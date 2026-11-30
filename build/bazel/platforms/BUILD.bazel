@@ -239,6 +239,22 @@ config_setting(
     ],
 )
 
+config_setting(
+    name = "is_macos_x64",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+config_setting(
+    name = "is_macos_arm64",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:arm64",
+    ],
+)
+
 # Use this to match the host operating system, independent of its CPU.
 # This will match `target_compatible_with = HOST_OS_CONSTRAINTS` where
 # HOST_OS_CONSTRAINTS is defined by //build/bazel/platforms:constraints.bzl.

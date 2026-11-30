@@ -132,6 +132,24 @@ AARCH64_SRCS = [
 # It's possible this variable is only used in if conditions (e.g. is_host).
 not_needed([ "AARCH64_SRCS" ])
 
+AARCH64_MACOS_SRCS = [
+  "//third_party/rust_crates/vendor/ring-0.17.14/pregenerated/aesv8-armx-ios64.S",
+  "//third_party/rust_crates/vendor/ring-0.17.14/pregenerated/ghashv8-armx-ios64.S",
+  "//third_party/rust_crates/vendor/ring-0.17.14/pregenerated/chacha-armv8-ios64.S",
+  "//third_party/rust_crates/vendor/ring-0.17.14/pregenerated/chacha20_poly1305_armv8-ios64.S",
+  "//third_party/rust_crates/vendor/ring-0.17.14/pregenerated/vpaes-armv8-ios64.S",
+  "//third_party/rust_crates/vendor/ring-0.17.14/pregenerated/armv8-mont-ios64.S",
+  "//third_party/rust_crates/vendor/ring-0.17.14/pregenerated/p256-armv8-asm-ios64.S",
+  "//third_party/rust_crates/vendor/ring-0.17.14/pregenerated/ghash-neon-armv8-ios64.S",
+  "//third_party/rust_crates/vendor/ring-0.17.14/pregenerated/aesv8-gcm-armv8-ios64.S",
+  "//third_party/rust_crates/vendor/ring-0.17.14/pregenerated/sha256-armv8-ios64.S",
+  "//third_party/rust_crates/vendor/ring-0.17.14/pregenerated/sha512-armv8-ios64.S",
+]
+
+# To avoid "Assignment had no effect" from GN.
+# It's possible this variable is only used in if conditions (e.g. is_host).
+not_needed([ "AARCH64_MACOS_SRCS" ])
+
 HEADERS = [
   "ring_core_generated/prefix_symbols.h",
   "ring_core_generated/prefix_symbols_asm.h",
@@ -168,7 +186,9 @@ not_needed([ "HEADERS" ])
 static_library("ring-core") {
   sources = []
   sources += COMMON_SRCS
-  if (current_cpu == "x64") {
+  if (is_mac && current_cpu == "arm64") {
+    sources += AARCH64_MACOS_SRCS + ARM64_AND_X64_SRCS
+  } else if (current_cpu == "x64") {
     sources += X86_64_SRCS + ARM64_AND_X64_SRCS
   } else if (current_cpu == "arm64") {
     sources += AARCH64_SRCS + ARM64_AND_X64_SRCS
