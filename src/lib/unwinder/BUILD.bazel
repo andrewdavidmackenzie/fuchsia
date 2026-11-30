@@ -31,6 +31,7 @@ cc_library(
     ] + select({
         "@platforms//os:fuchsia": ["fuchsia.h"],
         "@platforms//os:linux": ["linux.h"],
+        "@platforms//os:macos": ["compat/macos/elf.h"],
         "//conditions:default": [],
     }),
     deps = ["//sdk/lib/fit"],

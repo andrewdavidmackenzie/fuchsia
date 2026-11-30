@@ -127,6 +127,8 @@ static_library("headers") {
     public += [ "fuchsia.h" ]
   } else if (is_linux) {
     public += [ "linux.h" ]
+  } else if (is_mac) {
+    public += [ "compat/macos/elf.h" ]
   }
   public_deps = [ "//sdk/lib/fit" ]
 }

@@ -5,7 +5,11 @@
 #ifndef SRC_LIB_UNWINDER_LOADED_ELF_MODULE_H_
 #define SRC_LIB_UNWINDER_LOADED_ELF_MODULE_H_
 
+#if defined(__APPLE__)
+#include "compat/macos/elf.h"  // macOS: musl's ELF definitions.
+#else
 #include <elf.h>
+#endif
 #include <lib/fit/result.h>
 
 #include <cstdint>

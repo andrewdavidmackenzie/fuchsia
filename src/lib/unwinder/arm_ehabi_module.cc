@@ -4,7 +4,11 @@
 
 #include "src/lib/unwinder/arm_ehabi_module.h"
 
+#if defined(__APPLE__)
+#include "compat/macos/elf.h"  // macOS: musl's ELF definitions.
+#else
 #include <elf.h>
+#endif
 
 #include <limits>
 #include <memory>
