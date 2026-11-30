@@ -15,7 +15,6 @@ template("net_cli_lib") {
     edition = "2024"
 
     deps = [
-             "//sdk/fidl/fuchsia.ebpf:fuchsia.ebpf_rust",
              "//sdk/rust/zx-status",
              "//sdk/rust/zx-types",
              "//src/connectivity/lib/fidl_fuchsia_net_stack_ext",
@@ -35,8 +34,13 @@ template("net_cli_lib") {
              "//third_party/rust_crates:thiserror",
            ] + invoker.deps
 
-    # The pcap compile support binds the C libpcap library which is only
-    # built for Fuchsia and Linux hosts.
+    # The pcap compile support (and with it the only use of the fuchsia.ebpf
+    # FIDL bindings) binds the C libpcap library, which is only built for
+    # Fuchsia and Linux hosts; gating the dep keeps -D unused-crate-
+    # dependencies happy on other hosts.
+    if (is_fuchsia || is_linux) {
+      deps += [ "//sdk/fidl/fuchsia.ebpf:fuchsia.ebpf_rust" ]
+    }
     if (is_fuchsia || is_linux) {
       deps += [ "//src/connectivity/network/lib/pcap:pcap-compile" ]
     }

@@ -69,6 +69,38 @@ impl CaptureInterfaceSpec {
 }
 
 /// Starts a rolling packet capture on the target.
+/// Compiles a pcap filter string into an eBPF program for the target.
+///
+/// The pcap compile support binds the C libpcap library, which is only
+/// built for Fuchsia and Linux hosts (see the crate's BUILD.gn); on other
+/// hosts, filtered captures are not supported.
+#[cfg(any(target_os = "fuchsia", target_os = "linux"))]
+fn compile_pcap_filter(filter_str: &str) -> Result<febpf::VerifiedProgram, anyhow::Error> {
+    let fidl_fuchsia_ebpf::VerifiedProgram {
+        code,
+        struct_access_instructions,
+        maps,
+        __source_breaking,
+    } = pcap::compile::compile_filter(&filter_str).map_err(|e| {
+        crate::user_facing_error(format!("Failed to compile pcap filter '{filter_str}': {e:?}"))
+    })?;
+    assert!(maps.unwrap().is_empty());
+    assert!(struct_access_instructions.unwrap().is_empty());
+    Ok(febpf::VerifiedProgram {
+        code,
+        struct_access_instructions: Some(Vec::new()),
+        maps: Some(Vec::new()),
+        ..Default::default()
+    })
+}
+
+#[cfg(not(any(target_os = "fuchsia", target_os = "linux")))]
+fn compile_pcap_filter(_filter_str: &str) -> Result<febpf::VerifiedProgram, anyhow::Error> {
+    Err(anyhow::anyhow!(
+        "compiling pcap filters requires a Fuchsia or Linux host tool build"
+    ))
+}
+
 pub async fn start_rolling<C>(connector: &C, cmd: StartRollingCommand) -> Result<(), anyhow::Error>
 where
     C: crate::NetCliDepsConnector,
@@ -141,26 +173,7 @@ where
     let interfaces = fnet_debug::InterfaceSpecifier::InterfaceIds(vec![interface_id]);
 
     let bpf_program = pcap_filter
-        .map(|filter_str| {
-            let fidl_fuchsia_ebpf::VerifiedProgram {
-                code,
-                struct_access_instructions,
-                maps,
-                __source_breaking,
-            } = pcap::compile::compile_filter(&filter_str).map_err(|e| {
-                crate::user_facing_error(format!(
-                    "Failed to compile pcap filter '{filter_str}': {e:?}"
-                ))
-            })?;
-            assert!(maps.unwrap().is_empty());
-            assert!(struct_access_instructions.unwrap().is_empty());
-            Ok::<_, anyhow::Error>(febpf::VerifiedProgram {
-                code,
-                struct_access_instructions: Some(Vec::new()),
-                maps: Some(Vec::new()),
-                ..Default::default()
-            })
-        })
+        .map(|filter_str| compile_pcap_filter(&filter_str))
         .transpose()?;
 
     let common_params = fnet_debug::CommonPacketCaptureParams {
