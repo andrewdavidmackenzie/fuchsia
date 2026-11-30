@@ -550,6 +550,20 @@ pub(crate) trait QemuBasedEngine: EmulatorEngine {
 
         log::debug!("Spawning emulator with {emulator_cmd:?}");
 
+        // On macOS, the prebuilt QEMU binary links @rpath libraries (such as
+        // libz) without embedding an rpath and relies on dyld's fallback
+        // search paths to find the system copies. Apple's system binaries
+        // strip DYLD_* variables from the environment when they load, and fx
+        // launches ffx through several shell scripts, so the fallback path
+        // cannot reliably be inherited. Restore the defaults here so the
+        // emulator always finds the system libraries.
+        #[cfg(target_os = "macos")]
+        {
+            if std::env::var("DYLD_FALLBACK_LIBRARY_PATH").is_err() {
+                emulator_cmd.env("DYLD_FALLBACK_LIBRARY_PATH", "/usr/local/lib:/usr/lib");
+            }
+        }
+
         // Configure `pre_exec` to call `setsid` in the child.
         // SAFETY: `pre_exec` is unsafe because it runs in the child process after `fork`
         // but before `exec`. According to its documentation, the closure must only use

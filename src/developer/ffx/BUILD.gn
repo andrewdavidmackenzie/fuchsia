@@ -83,15 +83,35 @@ if (current_toolchain == default_toolchain) {
             }
           }
 
-          # Some prebuilt tools in the IDK need to be specified in-tree
+          # Some prebuilt tools in the IDK need to be specified in-tree.
+          #
+          # On macOS hosts the emulator runs with the QEMU engine (aemu and
+          # crosvm are not published for macOS), and the mac QEMU package
+          # only provides the aarch64 system emulator, so point the
+          # emulator overrides at it. Linux hosts keep the historical
+          # linux-x64 paths.
+          if (host_os == "mac") {
+            emu = {
+              engine = "qemu"
+            }
+          }
           sdk = {
             overrides = {
-              aemu_internal = rebase_path(
-                      "//prebuilt/third_party/android/aemu/release/linux-x64/emulator")
-              crosvm_internal =
-                  rebase_path("//prebuilt/third_party/crosvm/linux-x64/crosvm")
-              qemu_internal = rebase_path(
-                      "//prebuilt/third_party/qemu/linux-x64/bin/qemu-system-x86_64")
+              if (host_os == "mac") {
+                aemu_internal = rebase_path(
+                        "//prebuilt/third_party/qemu/mac-${host_cpu}/bin/qemu-system-aarch64")
+                crosvm_internal = rebase_path(
+                        "//prebuilt/third_party/qemu/mac-${host_cpu}/bin/qemu-system-aarch64")
+                qemu_internal = rebase_path(
+                        "//prebuilt/third_party/qemu/mac-${host_cpu}/bin/qemu-system-aarch64")
+              } else {
+                aemu_internal = rebase_path(
+                        "//prebuilt/third_party/android/aemu/release/linux-x64/emulator")
+                crosvm_internal =
+                    rebase_path("//prebuilt/third_party/crosvm/linux-x64/crosvm")
+                qemu_internal = rebase_path(
+                        "//prebuilt/third_party/qemu/linux-x64/bin/qemu-system-x86_64")
+              }
               uefi_internal_x64 = rebase_path(
                       "//prebuilt/third_party/edk2/qemu-x64/OVMF_CODE.fd")
               uefi_internal_arm64 = rebase_path(

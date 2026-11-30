@@ -304,6 +304,18 @@ fi
 # run `source scripts/fx-env.sh`
 export PATH="$PATH:${script_dir}"
 
+# On macOS, Apple's system binaries strip DYLD_* variables from the
+# environment when they load, which drops the default library fallback
+# search path before it reaches prebuilt tools launched by fx: the QEMU
+# binary links @rpath/libz.1.dylib without embedding an rpath and relies
+# on the fallback paths to find the system copy. Re-establish the default
+# fallbacks so such tools keep working no matter which shell exec'ed fx.
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  if [[ -z "${DYLD_FALLBACK_LIBRARY_PATH:-}" ]]; then
+    export DYLD_FALLBACK_LIBRARY_PATH="/usr/local/lib:/usr/lib"
+  fi
+fi
+
 declare -r vars_sh="${fuchsia_dir}/tools/devshell/lib/vars.sh"
 # shellcheck disable=SC1090
 source "${vars_sh}" || exit $?

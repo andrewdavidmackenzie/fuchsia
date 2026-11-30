@@ -134,9 +134,9 @@
         {{else}}
             {{#if (eq host.os "macos")}}
                 {{#if (eq host.architecture "arm64")}}
-                    "-enable-hvf,highmem=off",
+                    "-accel", "hvf",
                 {{else}}
-                    "-enable-hvf",
+                    "-accel", "hvf",
                 {{/if}}
                 "-cpu",
                 "Haswell",
