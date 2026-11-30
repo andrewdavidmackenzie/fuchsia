@@ -118,6 +118,23 @@ trap 'rm -rf "${SHIM}"' EXIT
 log "Generating build-info files..."
 PATH="${SHIM}:$PATH" bash build/info/create_jiri_hook_files.sh
 
+# Jiri normally writes build/cipd.gni from the manifests' internal-package
+# `flag` attributes; a public checkout gets `internal_access = false`.
+cat > build/cipd.gni <<'EOF'
+# Copyright 2026 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# Jiri writes //.jiri_root/prebuilt.json to record whether internal packages
+# were fetched.
+if (path_exists("//.jiri_root/prebuilt.json")) {
+  _prebuilt_json = read_file("//.jiri_root/prebuilt.json", "json")
+  internal_access = _prebuilt_json.internal_access
+} else {
+  internal_access = false
+}
+EOF
+
 log "Extracting python wheels..."
 if ls prebuilt/third_party/pydantic-core-wheel/*.whl >/dev/null 2>&1; then
   PATH="${SHIM}:$PATH" bash tools/build/scripts/extract_pydantic_core_wheel.sh
