@@ -20,6 +20,13 @@
 #include "src/lib/files/path.h"
 #endif
 
+#if defined(__APPLE__)
+#include <limits.h>
+#include <mach-o/dyld.h>
+
+#include <vector>
+#endif
+
 namespace escher {
 HackFilesystemPtr HackFilesystem::New(const char* root) {
   auto hfs = fxl::MakeRefCounted<HackFilesystem>();
@@ -104,6 +111,17 @@ void HackFilesystem::InitializeWithBasePath(const char* root) {
   const char exe_link[] = "/proc/self/exe";
   realpath(exe_link, test_path);
   base_path_ = {files::SimplifyPath(files::JoinPath(test_path, root))};
+#elif defined(__APPLE__)
+  if (root[0] != '.') {
+    FX_LOGS(ERROR) << "root must be a relative path: " << root;
+  }
+  uint32_t exe_path_size = 0;
+  _NSGetExecutablePath(nullptr, &exe_path_size);
+  std::vector<char> exe_path(exe_path_size);
+  _NSGetExecutablePath(exe_path.data(), &exe_path_size);
+  char resolved_path[PATH_MAX];
+  realpath(exe_path.data(), resolved_path);
+  base_path_ = {files::SimplifyPath(files::JoinPath(resolved_path, root))};
 #else
 #error Unsupported Platform
 #endif
