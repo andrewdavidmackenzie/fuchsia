@@ -63,6 +63,22 @@ log "Ensuring prebuilts (this downloads several GB the first time)..."
 log "Updating submodules..."
 git submodule update --init --depth 1 --jobs 8
 
+# Apply local patches to submodules (idempotent: skipped when already
+# present, e.g. in trees that carry the change in a submodule fork).
+for patch in "${FUCHSIA_DIR}"/scripts/patches/*.patch; do
+  [ -e "$patch" ] || continue
+  case "$(basename "$patch")" in
+    perfetto-*) sub_dir="third_party/perfetto" ;;
+    *) log "ERROR: no submodule mapping for $(basename "$patch")"; exit 1 ;;
+  esac
+  if git -C "${FUCHSIA_DIR}/${sub_dir}" apply --check "$patch" 2>/dev/null; then
+    log "Applying $(basename "$patch") to ${sub_dir}..."
+    git -C "${FUCHSIA_DIR}/${sub_dir}" apply "$patch"
+  else
+    log "$(basename "$patch") already present; skipping."
+  fi
+done
+
 # 3. integration repository and jiri stubs. The revision matches the one
 #    scripts/bootstrap-macos-arm64.sh pins; update both together.
 INTEGRATION_REVISION=3dd6fa29fdb878c4e0a566179533f66e4ac63b7a
