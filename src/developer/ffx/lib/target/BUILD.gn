@@ -79,6 +79,8 @@ rustc_library("lib") {
     "src/target_connector.rs",
     "src/usb_connector.rs",
     "src/vsock_connector.rs",
+    "src/vsock_connector/linux.rs",
+    "src/vsock_connector/stub.rs",
   ]
 }
 
