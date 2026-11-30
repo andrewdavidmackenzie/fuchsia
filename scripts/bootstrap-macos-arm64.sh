@@ -45,6 +45,15 @@ for tool in jq fastboot; do
     exit 1
   fi
 done
+
+# fx build's wrapper scripts are executed through `#!/usr/bin/env bash` and
+# use bash 4+ features (empty array expansion under `set -u`); the system
+# /bin/bash is 3.2, so a newer bash must be first on PATH.
+if [ ! -x /opt/homebrew/bin/bash ]; then
+  log "ERROR: Homebrew bash not found at /opt/homebrew/bin/bash. Install it:"
+  log "  brew install bash"
+  exit 1
+fi
 mkdir -p prebuilt/third_party/jq/mac-arm64/bin
 ln -sf "$(command -v jq)" prebuilt/third_party/jq/mac-arm64/bin/jq
 mkdir -p prebuilt/third_party/fastboot

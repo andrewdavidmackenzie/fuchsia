@@ -47,7 +47,9 @@ jobs:
       # scripts rely on bash 4+ features; the system bash is 3.2). Harmless
       # on Linux.
       - name: add homebrew to PATH
-        run: echo "/opt/homebrew/bin" >> "${GITHUB_PATH}"
+        run: |
+          brew install bash
+          echo "/opt/homebrew/bin" >> "${GITHUB_PATH}"
 
       # The default Linux runner disk is too small for a Fuchsia build
       # (prebuilts + out/ need ~50 GB); /mnt has the space.
