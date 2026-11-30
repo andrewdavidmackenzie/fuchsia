@@ -137,6 +137,11 @@ fuchsia_product_bundle(
     main = ":image.qemu-arm64",
     product_bundle_name = "bringup.qemu-arm64",
     recovery = "//products/zedboot:qemu-arm64",
+    virtual_devices = [
+        "//build/bazel/assembly/virtual_devices:arm64-emu-recommended",
+        "//build/bazel/assembly/virtual_devices:arm64-emu-min",
+        "//build/bazel/assembly/virtual_devices:arm64-emu-extra-large",
+    ],
 )
 
 fuchsia_product(
