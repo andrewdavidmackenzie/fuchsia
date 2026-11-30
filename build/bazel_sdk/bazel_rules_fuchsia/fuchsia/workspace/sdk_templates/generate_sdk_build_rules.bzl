@@ -1760,9 +1760,12 @@ def _generate_sdk_build_rules(
             # host tools for it, one per host architecture, since
             # //:fuchsia_toolchain_info references aemu_internal_<host arch>.
             for _arch in ["x64", "arm64"]:
+                _arch_suffix = "/%s/" % _arch
                 _has_arch_placeholder = any(
-                    val.get("name") == "aemu_internal" and ("/%s/" % _arch) in val.get("_meta_path", "")
-                    for val in metas
+                    [
+                        val.get("name") == "aemu_internal" and _arch_suffix in val.get("_meta_path", "")
+                        for val in metas
+                    ]
                 )
                 if not _has_arch_placeholder:
                     metas.append({

@@ -21,7 +21,10 @@ import file_to_test_package
 class TestFileToTestPackageFinder(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp_dir = tempfile.TemporaryDirectory()
-        self.build_dir = Path(self.tmp_dir.name)
+        # Resolve the temporary directory (macOS /var is a symlink to
+        # /private/var) so paths constructed here compare equal to the
+        # realpath()-based paths the finder computes.
+        self.build_dir = Path(self.tmp_dir.name).resolve()
         self.fuchsia_dir = self.build_dir / "fuchsia"
         self.fuchsia_dir.mkdir()
 

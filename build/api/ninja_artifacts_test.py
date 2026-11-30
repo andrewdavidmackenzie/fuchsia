@@ -250,7 +250,9 @@ class NinjaArtifactsTest(unittest.TestCase):
 class ShouldChangedFilesTriggerBuildTest(unittest.TestCase):
     def setUp(self) -> None:
         self._td = tempfile.TemporaryDirectory()
-        self.root = Path(self._td.name)
+        # Resolve the temporary directory (macOS /var is a symlink to
+        # /private/var) since NinjaRunner resolves its build directory.
+        self.root = Path(self._td.name).resolve()
         self.build_dir = self.root / "out/build"
         self.build_dir.mkdir(parents=True)
 

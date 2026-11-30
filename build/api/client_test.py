@@ -45,7 +45,10 @@ class ClientTestBase(unittest.TestCase):
     def setUp(self) -> None:
         """Common setup for all test classes."""
         self._temp_dir = tempfile.TemporaryDirectory()
-        self._top_dir = Path(self._temp_dir.name)
+        # Resolve the temporary directory (macOS /var is a symlink to
+        # /private/var) so paths here match the resolved paths that the
+        # NinjaRunner and the client's realpath()-based logic produce.
+        self._top_dir = Path(self._temp_dir.name).resolve()
         (self._top_dir / ".jiri_manifest").write_text("")
 
         self._build_gn_path = self._top_dir / "BUILD.gn"
@@ -76,7 +79,13 @@ class ClientTestBase(unittest.TestCase):
             "aarch64": "arm64",
         }.get(real_host_arch, real_host_arch)
 
-        real_host_tag = f"{sys.platform}-{real_host_arch}"
+        # sys.platform is "darwin" on macOS, but the prebuilt directory uses
+        # the Fuchsia host OS name "mac".
+        real_host_os = {
+            "darwin": "mac",
+        }.get(sys.platform, sys.platform)
+
+        real_host_tag = f"{real_host_os}-{real_host_arch}"
 
         real_ninja_path = (
             _FUCHSIA_DIR / f"prebuilt/third_party/ninja/{real_host_tag}/ninja"

@@ -220,7 +220,9 @@ class DebugSymbolsManifestParserTest(unittest.TestCase):
     def _write_manifest(self, relpath: str, content: T.Any) -> Path:
         path = self._root / relpath
         write_json(path, content)
-        return path
+        # Resolve symlinks (e.g. /var -> /private/var on macOS) to match the
+        # parser, which records resolved paths for included manifests.
+        return path.resolve()
 
     def test_single_manifest(self) -> None:
         manifest = [
@@ -626,7 +628,9 @@ class CommandPoolTest(unittest.TestCase):
 class DebugSymbolExporterTest(unittest.TestCase):
     def setUp(self) -> None:
         self._td = tempfile.TemporaryDirectory()
-        self._root = Path(self._td.name)
+        # Resolve the temporary directory (macOS /var is a symlink to
+        # /private/var) since the exporter resolves the paths it reports.
+        self._root = Path(self._td.name).resolve()
 
         # Generate several empty ELF files with a .build-id value.
         # and a debug_symbols.json manifest to list them.

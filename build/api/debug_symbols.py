@@ -803,7 +803,12 @@ class DebugSymbolExporter(object):
             json.dump(self._debug_symbols, f, indent=2, sort_keys=True)
 
         if depth <= 0:
-            depth = len(os.sched_getaffinity(0))
+            # os.sched_getaffinity is Linux-only; fall back to the CPU count
+            # on platforms without it (e.g. macOS).
+            if hasattr(os, "sched_getaffinity"):
+                depth = len(os.sched_getaffinity(0))
+            else:
+                depth = os.cpu_count() or 1
 
         if self._dump_syms_tool and not self._generate_breakpad_symbols(
             output_dir, depth
