@@ -124,6 +124,9 @@ config("default_libs") {
     "OpenGL.framework",
     "Security.framework",
     "IOKit.framework",
+    # curl links SCDynamicStoreCopyProxies from SystemConfiguration for
+    # system proxy detection on macOS (third_party/curl/src/lib/macos.c).
+    "SystemConfiguration.framework",
   ]
 }
 
