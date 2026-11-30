@@ -54,6 +54,24 @@ if [ ! -x /opt/homebrew/bin/bash ]; then
   log "  brew install bash"
   exit 1
 fi
+
+# ccache is optional (a local build cache); install it if missing and
+# configure safe defaults for the prebuilt toolchain. Skipped silently on
+# machines without Homebrew packages.
+if command -v ccache >/dev/null 2>&1; then
+  # The prebuilt clang's mtime is not a reliable version signal; hash the
+  # compiler binary instead so cache entries are never reused across
+  # toolchain updates.
+  ccache --set-config compiler_check=content >/dev/null 2>&1 || true
+  ccache --set-config max_size=10G >/dev/null 2>&1 || true
+elif brew install ccache >/dev/null 2>&1; then
+  ccache --set-config compiler_check=content >/dev/null 2>&1 || true
+  ccache --set-config max_size=10G >/dev/null 2>&1 || true
+  log "Installed ccache (use 'fx set ... --ccache' to enable the build cache)."
+else
+  log "NOTE: ccache not installed; builds will not be cached."
+  log "      brew install ccache && fx set ... --ccache to enable."
+fi
 mkdir -p prebuilt/third_party/jq/mac-arm64/bin
 ln -sf "$(command -v jq)" prebuilt/third_party/jq/mac-arm64/bin/jq
 mkdir -p prebuilt/third_party/fastboot
@@ -186,5 +204,5 @@ fi
 
 log "Done. Next:"
 log "  PATH=/opt/homebrew/bin:\$PATH USE_BAZEL_VERSION=8.5.1 \\"
-log "    ./scripts/fx set bringup.qemu-arm64"
+log "    ./scripts/fx set bringup.qemu-arm64 --ccache"
 log "  PATH=/opt/homebrew/bin:\$PATH USE_BAZEL_VERSION=8.5.1 ./scripts/fx build"
