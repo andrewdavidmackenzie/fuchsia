@@ -72,6 +72,16 @@ rust_library(
             "visit",  # x86_64-unknown-linux-gnu
             "visit-mut",  # x86_64-unknown-linux-gnu
         ],
+        "@rules_rust//rust/platform:aarch64-apple-darwin": [
+            "fold",
+            "visit",
+            "visit-mut",
+        ],
+        "@rules_rust//rust/platform:x86_64-apple-darwin": [
+            "fold",
+            "visit",
+            "visit-mut",
+        ],
         "//conditions:default": [],
     }),
     crate_root = "src/lib.rs",

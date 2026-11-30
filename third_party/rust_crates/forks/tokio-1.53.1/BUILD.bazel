@@ -83,6 +83,30 @@ rust_library(
             "signal-hook-registry",  # @rules_rust//rust/platform:x86_64-unknown-linux-gnu
             "tokio-macros",  # x86_64-unknown-linux-gnu
         ],
+        "@rules_rust//rust/platform:aarch64-apple-darwin": [
+            "bytes",
+            "fs",
+            "io-util",
+            "macros",
+            "num_cpus",
+            "process",
+            "rt-multi-thread",
+            "signal",
+            "signal-hook-registry",
+            "tokio-macros",
+        ],
+        "@rules_rust//rust/platform:x86_64-apple-darwin": [
+            "bytes",
+            "fs",
+            "io-util",
+            "macros",
+            "num_cpus",
+            "process",
+            "rt-multi-thread",
+            "signal",
+            "signal-hook-registry",
+            "tokio-macros",
+        ],
         "//conditions:default": [],
     }),
     crate_root = "src/lib.rs",
@@ -93,6 +117,12 @@ rust_library(
         ],
         "@rules_rust//rust/platform:x86_64-unknown-linux-gnu": [
             "//third_party/rust_crates/vendor/tokio-macros-2.7.2:tokio_macros",  # x86_64-unknown-linux-gnu
+        ],
+        "@rules_rust//rust/platform:aarch64-apple-darwin": [
+            "//third_party/rust_crates/vendor/tokio-macros-2.7.2:tokio_macros",
+        ],
+        "@rules_rust//rust/platform:x86_64-apple-darwin": [
+            "//third_party/rust_crates/vendor/tokio-macros-2.7.2:tokio_macros",
         ],
         "//conditions:default": [],
     }),
@@ -138,6 +168,18 @@ rust_library(
             "//third_party/rust_crates/vendor/bytes-1.12.1:bytes",  # @rules_rust//rust/platform:x86_64-unknown-linux-gnu, x86_64-unknown-linux-gnu
             "//third_party/rust_crates/vendor/num_cpus-1.17.0:num_cpus",  # @rules_rust//rust/platform:x86_64-unknown-linux-gnu
             "//third_party/rust_crates/vendor/signal-hook-registry-1.4.8:signal_hook_registry",  # @rules_rust//rust/platform:x86_64-unknown-linux-gnu
+        ],
+        "@rules_rust//rust/platform:aarch64-apple-darwin": [
+            "//third_party/rust_crates/ask2patch/memchr",
+            "//third_party/rust_crates/vendor/bytes-1.12.1:bytes",
+            "//third_party/rust_crates/vendor/num_cpus-1.17.0:num_cpus",
+            "//third_party/rust_crates/vendor/signal-hook-registry-1.4.8:signal_hook_registry",
+        ],
+        "@rules_rust//rust/platform:x86_64-apple-darwin": [
+            "//third_party/rust_crates/ask2patch/memchr",
+            "//third_party/rust_crates/vendor/bytes-1.12.1:bytes",
+            "//third_party/rust_crates/vendor/num_cpus-1.17.0:num_cpus",
+            "//third_party/rust_crates/vendor/signal-hook-registry-1.4.8:signal_hook_registry",
         ],
         "//conditions:default": [],
     }),
