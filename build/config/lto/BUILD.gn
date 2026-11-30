@@ -82,7 +82,11 @@ compiler_config("lto-workarounds") {
 
   linker_llvm_flags = []
 
-  if (toolchain_environment != "kernel.phys32" &&
+  # These flags are passed to the linker as -Wl,--mllvm=<flag>, a syntax
+  # only ELF lld understands (ld64 rejects them), and both work around
+  # ELF-specific LTO behaviors, so keep them on ELF toolchains only.
+  if (is_elf &&
+      toolchain_environment != "kernel.phys32" &&
       toolchain_environment != "kernel.efi") {
     # TODO(https://fxbug.dev/42079915): LLD lets --no-pie trump the code
     # generation switches, since we default to PIC, specify that to LTO links
