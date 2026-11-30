@@ -4,6 +4,31 @@
 
 #include "src/lib/unwinder/unwind_local.h"
 
+#ifdef __APPLE__
+
+#include <vector>
+
+#include "src/lib/unwinder/memory.h"
+
+// Local unwinding enumerates the current process's ELF modules through
+// dl_iterate_phdr and parses them with the ELF-based unwinder, neither of
+// which exists on macOS (local modules are Mach-O). Report no frames rather
+// than pretend support.
+namespace unwinder {
+
+std::vector<Frame> UnwindLocal() {
+  return {};
+}
+
+void UnwindLocalAsync(Memory*, AsyncMemory::Delegate*,
+                      fit::callback<void(std::vector<Frame>)> on_done) {
+  on_done({});
+}
+
+}  // namespace unwinder
+
+#else  // __APPLE__
+
 #include <link.h>
 
 #include <algorithm>
@@ -74,3 +99,5 @@ void UnwindLocalAsync(Memory* local_memory, AsyncMemory::Delegate* delegate,
 }
 
 }  // namespace unwinder
+
+#endif  // __APPLE__
