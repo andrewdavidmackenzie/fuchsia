@@ -77,4 +77,13 @@ rust_library(
         "//conditions:default": ["@platforms//:incompatible"],
     }),
     version = "0.1.65",
+    deps = select({
+        "@rules_rust//rust/platform:aarch64-apple-darwin": [
+            "//third_party/rust_crates/vendor/core-foundation-sys-0.8.7:core_foundation_sys",
+        ],
+        "@rules_rust//rust/platform:x86_64-apple-darwin": [
+            "//third_party/rust_crates/vendor/core-foundation-sys-0.8.7:core_foundation_sys",
+        ],
+        "//conditions:default": [],
+    }),
 )
