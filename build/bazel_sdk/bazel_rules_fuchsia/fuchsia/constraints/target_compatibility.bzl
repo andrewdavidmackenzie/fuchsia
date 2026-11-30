@@ -13,6 +13,9 @@ _SUPPORTED_HOST_CPU_PLATFORMS = [
 ]
 _SUPPORTED_HOST_OS_PLATFORMS = [
     "@platforms//os:linux",
+    # macOS hosts are supported by this fork: the SDK cross-toolchain
+    # (clang, rust, and the host tools) builds and runs on arm64 macOS.
+    "@platforms//os:osx",
 ]
 
 def _define_host_can_build_fuchsia_flag_impl(ctx):
