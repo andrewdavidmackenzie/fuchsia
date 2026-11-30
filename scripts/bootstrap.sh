@@ -48,6 +48,13 @@ fi
 ENSURE_FILE="${FUCHSIA_DIR}/scripts/generated-prebuilts.ensure"
 log "Generating prebuilts ensure file for ${PLATFORM}..."
 "${FUCHSIA_DIR}/scripts/generate-prebuilts-ensure.py" --platform "${PLATFORM}" -o "${ENSURE_FILE}"
+if [ "${PREBUILTS_MINIMAL:-0}" = "1" ]; then
+  # CI profile: drop developer-only tools with no references in the build
+  # graph (see scripts/filter-prebuilts-ensure.py) to shrink the download.
+  "${FUCHSIA_DIR}/scripts/filter-prebuilts-ensure.py" \
+    "${ENSURE_FILE}" -o "${ENSURE_FILE}.min"
+  mv "${ENSURE_FILE}.min" "${ENSURE_FILE}"
+fi
 
 log "Ensuring prebuilts (this downloads several GB the first time)..."
 "${CIPD}" ensure -root "${FUCHSIA_DIR}" -ensure-file "${ENSURE_FILE}"

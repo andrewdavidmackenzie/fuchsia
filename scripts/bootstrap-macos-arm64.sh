@@ -59,8 +59,15 @@ if [ ! -x "${CIPD}" ]; then
   chmod +x "${CIPD}"
 fi
 log "Ensuring prebuilts (this downloads several GB the first time)..."
-"${CIPD}" ensure -root "${FUCHSIA_DIR}" \
-  -ensure-file "${FUCHSIA_DIR}/scripts/mac-arm64-prebuilts.ensure"
+ENSURE="${FUCHSIA_DIR}/scripts/mac-arm64-prebuilts.ensure"
+if [ "${PREBUILTS_MINIMAL:-0}" = "1" ]; then
+  # CI profile: drop developer-only tools with no references in the build
+  # graph (see scripts/filter-prebuilts-ensure.py) to shrink the download.
+  ENSURE="$(mktemp /tmp/prebuilts.XXXXXX.ensure)"
+  "${FUCHSIA_DIR}/scripts/filter-prebuilts-ensure.py" \
+    "${FUCHSIA_DIR}/scripts/mac-arm64-prebuilts.ensure" -o "${ENSURE}"
+fi
+"${CIPD}" ensure -root "${FUCHSIA_DIR}" -ensure-file "${ENSURE}"
 
 # 3. Git submodules.
 log "Updating submodules..."

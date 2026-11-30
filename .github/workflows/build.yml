@@ -62,7 +62,7 @@ jobs:
       - name: bootstrap
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          scripts/bootstrap.sh
+          PREBUILTS_MINIMAL=1 scripts/bootstrap.sh
 
       - name: fx set
         run: |
