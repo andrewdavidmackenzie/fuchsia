@@ -37,8 +37,9 @@ impl From<usb_plat::DeviceHandleInner> for DeviceHandle {
     }
 }
 
-#[cfg(target_os = "linux")]
 impl DeviceHandle {
+    /// Construct a handle from a device path, as used by device discovery.
+    /// On platforms without a backend the handle is inert.
     pub fn from_path(path: impl AsRef<std::path::Path>) -> Self {
         DeviceHandle(usb_plat::DeviceHandleInner {
             hdl: path.as_ref().to_string_lossy().into_owned(),
