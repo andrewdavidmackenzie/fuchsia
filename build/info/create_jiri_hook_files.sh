@@ -54,6 +54,14 @@ TODAY="$( TZ=UTC0 git log -n1 --format=%cd --date=format-local:%Y-%m-%d JIRI_HEA
 DAILY_HASH="$(git log -n1 --until "${TODAY}T00:00:00Z" --format=%H)"
 DAILY_STAMP="$(git log -n1 --until "${TODAY}T00:00:00Z" --date=unix --format=%cd)"
 
+# A shallow clone (e.g. a CI checkout with fetch-depth=1) can have no commit
+# from before today, which would leave these empty and break consumers of the
+# SDK version history metadata. Fall back to the HEAD commit's metadata.
+if [ -z "$DAILY_HASH" ]; then
+  DAILY_HASH="$(git log -n1 --format=%H)"
+  DAILY_STAMP="$(git log -n1 --date=unix --format=%cd)"
+fi
+
 # Write $1 to the path given in $2, but only if doing so would actually change
 # $2.
 function _write_if_changed() {
