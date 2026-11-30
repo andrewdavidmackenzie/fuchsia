@@ -6,6 +6,10 @@ This repository is a GitHub mirror of
 `rest`. The goals of the fork are to build Fuchsia on a **macOS aarch64
 host** and to **target aarch64 boards**.
 
+For building and booting on a macOS host — bootstrap, `fx build`, `fx emu`,
+and an explanation of every mac host fix — see
+[`docs/macos-arm64-host.md`](/docs/macos-arm64-host.md).
+
 This document explains the repository layout, why the mirror rewrites part
 of upstream history, and the exact procedure for rebasing the work branches
 on new upstream `main`.
