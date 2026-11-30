@@ -29,7 +29,6 @@ MINIMAL_EXCLUSIONS = [
     "prebuilt/third_party/rust_cargo_outdated",
     "prebuilt/third_party/gum",
     "prebuilt/third_party/keep-sorted",
-    "prebuilt/third_party/dtc",
     "prebuilt/third_party/pigz",
     # Emulator and analysis tools that the boot smoke test does not use:
     "prebuilt/tools/artifacts",
@@ -47,7 +46,8 @@ MINIMAL_EXCLUSIONS = [
 # sysroots are build or boot inputs and must stay even in the minimal
 # profile (black formats generated FIDL python bindings during the build;
 # rust_bindgen generates FFI bindings; trace_processor_shell is packaged
-# into trace-processing python binaries).
+# into trace-processing python binaries). dtc must stay too: the Bazel
+# workspace's //:license target globs prebuilt/third_party/dtc/**.
 
 
 def filter_ensure(content: str) -> str:
