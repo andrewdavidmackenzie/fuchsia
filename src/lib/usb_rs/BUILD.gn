@@ -15,6 +15,7 @@ rustc_library("usb_rs") {
     "//third_party/rust_crates:futures",
     "//third_party/rust_crates:libc",
     "//third_party/rust_crates:log",
+    "//third_party/rust_crates:notify",
     "//third_party/rust_crates:thiserror",
     "//third_party/rust_crates:tokio",
   ]
@@ -33,15 +34,13 @@ rustc_library("usb_rs") {
     "//third_party/rust_crates:tempfile",
   ]
 
-  # The Linux usbdevfs backend is the only implementation; its dependencies
-  # are unused (and rejected by -D unused-crate-dependencies) when the macOS
-  # stub backend is compiled instead.
+  # The Linux usbdevfs backend dependencies that are unused (and rejected
+  # by -D unused-crate-dependencies) when the macOS stub backend is compiled
+  # instead. notify stays unconditional: its Error type is part of this
+  # crate's public error enum.
   if (is_linux) {
     deps += [
       "//src/lib/fuchsia-sync",
-      "//third_party/rust_crates:notify",
-    ]
-    deps += [
       "//third_party/rust_crates:nix",
       "//third_party/rust_crates:zerocopy",
     ]

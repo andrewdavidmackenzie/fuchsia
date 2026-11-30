@@ -92,7 +92,7 @@ impl BulkOutEndpoint {
         &self,
         _buf: &[u8],
         _zero_packet: ZeroPacket,
-    ) -> Result<Option<impl Future<Output = Result<()>> + Send + 'static>> {
+    ) -> Result<Option<std::pin::Pin<Box<dyn Future<Output = Result<()>> + Send>>>> {
         Ok(None)
     }
 }
