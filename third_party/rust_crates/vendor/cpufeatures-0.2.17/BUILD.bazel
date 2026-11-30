@@ -78,6 +78,8 @@ rust_library(
         "@rules_rust//rust/platform:aarch64-unknown-linux-gnu": [
             "//third_party/rust_crates/forks/libc-0.2.189:libc",  # cfg(all(target_arch = "aarch64", target_os = "linux"))
         ],
+        "@rules_rust//rust/platform:aarch64-apple-darwin": ["//third_party/rust_crates/forks/libc-0.2.189:libc"],
+        "@rules_rust//rust/platform:x86_64-apple-darwin": ["//third_party/rust_crates/forks/libc-0.2.189:libc"],
         "//conditions:default": [],
     }),
 )

@@ -99,6 +99,8 @@ rust_library(
             "//third_party/rust_crates/vendor/mio-0.7.14:mio",  # cfg(unix)
             "//third_party/rust_crates/vendor/signal-hook-0.1.17:signal_hook",  # cfg(unix)
         ],
+        "@rules_rust//rust/platform:aarch64-apple-darwin": ["//third_party/rust_crates/forks/libc-0.2.189:libc"],
+        "@rules_rust//rust/platform:x86_64-apple-darwin": ["//third_party/rust_crates/forks/libc-0.2.189:libc"],
         "//conditions:default": [],
     }),
 )
