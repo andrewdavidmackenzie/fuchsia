@@ -17,6 +17,8 @@ fuchsia/third_party/cmake/mac-arm64 git_revision:4485e0f507896a3edea955d94e7cf06
 fuchsia/dart-sdk/mac-arm64 git_revision:8296054868c970678d9baa2405437057be039119
 @Subdir prebuilt/third_party/dtc/mac-arm64
 fuchsia/third_party/dtc/mac-arm64 version:2@1.7.0
+@Subdir prebuilt/third_party/edk2
+fuchsia/third_party/edk2 git_revision:16779ede2d366bfc6b702e817356ccf43425bcc8,5
 @Subdir prebuilt/third_party/ffmpeg
 fuchsia/lib/ffmpeg/fuchsia git_revision:630708a169f42afd42bdc493651d2d03b55083b7
 @Subdir prebuilt/third_party/fonts
@@ -92,6 +94,8 @@ infra/tools/rdb/mac-arm64 git_revision:f769e04338c2db24c3697f00ede9cadbd3ee7582
 fuchsia/shac/mac-arm64 git_revision:f1e8d250084c99a163eec9d9dba51db502d6782b
 @Subdir prebuilt/connectivity/bluetooth/bt-host/arm64
 fuchsia/prebuilt/bt-host/arm64 git_revision:75bff331e9d4967bf6ba503e8516a47b5e8d7abb
+@Subdir prebuilt/firmware/arm-trusted-firmware-qemu-bios
+fuchsia/firmware/arm-trusted-firmware-qemu-bios version:arm-trusted-firmware=da738d5eae93af342fdc4995dd3c05acb4c9d757;u-boot=127a42c7257a6ffbbd1575ed1cbaa8f5408a44b3,1
 @Subdir prebuilt/connectivity/bluetooth/bt-hci-virtual/arm64
 fuchsia/prebuilt/bt-hci-virtual/arm64 git_revision:75bff331e9d4967bf6ba503e8516a47b5e8d7abb
 @Subdir prebuilt/.build-id
