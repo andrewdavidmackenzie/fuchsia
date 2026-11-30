@@ -11,8 +11,16 @@ version_info_bin = get_label_info(
                        "//src/developer/ffx/lib/version/build:version-info.bin($default_toolchain)",
                        "target_out_dir") + "/version-info.bin"
 
-build_info_section = ".ffx_build"
-version_info_section = ".ffx_version"
+# Mach-O section names must be spelled '<segment>,<section>' for
+# llvm-objcopy; the binaries carry the sections under the .FFX_* segments
+# (see the link_section attributes in //src/developer/ffx/lib/version).
+if (current_os == "mac") {
+  build_info_section = ".FFX_BUILD,.ffx_build"
+  version_info_section = ".FFX_VERSION,.ffx_version"
+} else {
+  build_info_section = ".ffx_build"
+  version_info_section = ".ffx_version"
+}
 
 # Apply FFX version information after ffx has been linked.
 #
