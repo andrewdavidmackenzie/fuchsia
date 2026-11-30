@@ -28,10 +28,13 @@ jobs:
         include:
           - platform: mac-arm64
             os: macos-latest
-          - platform: linux-x64
-            os: ubuntu-latest
-          - platform: linux-arm64
-            os: ubuntu-24.04-arm
+          # Linux legs disabled until the mac leg has baked; re-enable by
+          # uncommenting. The linux bootstrap (scripts/bootstrap.sh) is
+          # already exercised by these.
+          # - platform: linux-x64
+          #   os: ubuntu-latest
+          # - platform: linux-arm64
+          #   os: ubuntu-24.04-arm
     env:
       USE_BAZEL_VERSION: 8.5.1
     steps:
