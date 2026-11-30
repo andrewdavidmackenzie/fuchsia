@@ -4,7 +4,11 @@
 
 #include "src/developer/ffx/lib/profiler/sys/unwinder_wrapper.h"
 
+#if defined(__APPLE__)
+#include "src/lib/unwinder/compat/macos/elf.h"  // macOS: musl's ELF definitions.
+#else
 #include <elf.h>
+#endif
 #include <string.h>
 #include <zircon/syscalls/debug.h>
 
