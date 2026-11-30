@@ -1,0 +1,78 @@
+# Copyright 2026 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# Build bringup.qemu-arm64 on every supported host platform, and boot it
+# under the emulator on macOS. See docs/macos-arm64-host.md.
+
+name: build
+
+on:
+  push:
+    branches: [apple-t8122]
+  pull_request:
+    branches: [apple-t8122]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: mac-arm64
+            os: macos-latest
+          - platform: linux-x64
+            os: ubuntu-latest
+          - platform: linux-arm64
+            os: ubuntu-24.04-arm
+    env:
+      USE_BAZEL_VERSION: 8.5.1
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # macOS needs a newer bash first on PATH (scripts/fx and the devshell
+      # scripts rely on bash 4+ features; the system bash is 3.2). Harmless
+      # on Linux.
+      - name: add homebrew to PATH
+        run: echo "/opt/homebrew/bin" >> "${GITHUB_PATH}"
+
+      # The default Linux runner disk is too small for a Fuchsia build
+      # (prebuilts + out/ need ~50 GB); /mnt has the space.
+      - name: relocate to the large disk (linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo mkdir -p /mnt/fuchsia
+          sudo chown -R "$(id -u):$(id -g)" /mnt/fuchsia
+          cp -a "${GITHUB_WORKSPACE}" /mnt/fuchsia/fuchsia
+          echo "FUCHSIA_DIR=/mnt/fuchsia/fuchsia" >> "${GITHUB_ENV}"
+
+      - name: bootstrap
+        run: |
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          scripts/bootstrap.sh
+
+      - name: fx set
+        run: |
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          ./scripts/fx set bringup.qemu-arm64
+
+      - name: fx build
+        run: |
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          ./scripts/fx build
+
+      - name: emulator boot smoke test
+        if: matrix.platform == 'mac-arm64'
+        run: |
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          scripts/ci/emulator-smoke.sh

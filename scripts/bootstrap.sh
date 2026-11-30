@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Copyright 2026 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# Bootstrap a host to build this fork.
+#
+# macOS (arm64): provisions everything a bare git clone of this repository
+# needs; see scripts/bootstrap-macos-arm64.sh and
+# docs/macos-arm64-host.md for details.
+#
+# Linux (x64 / arm64): the same recipe, but the prebuilts ensure file is
+# generated from the tree's jiri manifests (Linux platforms are properly
+# tagged there), and jq/fastboot come from CIPD instead of Homebrew.
+#
+# After this script, run:
+#   PATH=/opt/homebrew/bin:$PATH USE_BAZEL_VERSION=8.5.1 fx set bringup.qemu-arm64
+#   PATH=/opt/homebrew/bin:$PATH USE_BAZEL_VERSION=8.5.1 fx build
+
+set -euo pipefail
+
+FUCHSIA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "${FUCHSIA_DIR}"
+
+if [[ "$(uname -s)" != "Linux" ]]; then
+  exec "${FUCHSIA_DIR}/scripts/bootstrap-macos-arm64.sh" "$@"
+fi
+
+log() { echo "[bootstrap-linux] $*"; }
+
+case "$(uname -m)" in
+  x86_64) PLATFORM="linux-x64" ;;
+  aarch64) PLATFORM="linux-arm64" ;;
+  *) log "ERROR: unsupported machine $(uname -m)"; exit 1 ;;
+esac
+
+# 1. Prebuilts: generate the complete desired state from the manifests and
+#    install it with CIPD. Always run `cipd ensure` with the full file,
+#    never a subset, or other packages will be cleaned up.
+CIPD="${FUCHSIA_DIR}/.cipd-client"
+if [ ! -x "${CIPD}" ]; then
+  log "Downloading CIPD client..."
+  curl -sSL "https://chrome-infra-packages.appspot.com/client?platform=linux-amd64&version=latest" \
+    -o "${CIPD}"
+  chmod +x "${CIPD}"
+fi
+
+ENSURE_FILE="${FUCHSIA_DIR}/scripts/generated-prebuilts.ensure"
+log "Generating prebuilts ensure file for ${PLATFORM}..."
+"${FUCHSIA_DIR}/scripts/generate-prebuilts-ensure.py" --platform "${PLATFORM}" -o "${ENSURE_FILE}"
+
+log "Ensuring prebuilts (this downloads several GB the first time)..."
+"${CIPD}" ensure -root "${FUCHSIA_DIR}" -ensure-file "${ENSURE_FILE}"
+
+# 2. Git submodules.
+log "Updating submodules..."
+git submodule update --init --depth 1 --jobs 8
+
+# 3. integration repository and jiri stubs. The revision matches the one
+#    scripts/bootstrap-macos-arm64.sh pins; update both together.
+INTEGRATION_REVISION=3dd6fa29fdb878c4e0a566179533f66e4ac63b7a
+
+if [ ! -d integration/.git ]; then
+  log "Cloning integration repository..."
+  git clone https://fuchsia.googlesource.com/integration integration
+  git -C integration checkout --quiet "${INTEGRATION_REVISION}"
+fi
+git -C integration update-ref JIRI_HEAD "${INTEGRATION_REVISION}"
+
+if [ ! -f .jiri_manifest ]; then
+  cat > .jiri_manifest <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <imports>
+    <import name="integration"
+            manifest="flower"
+            remote="https://fuchsia.googlesource.com/integration"
+            revision="${INTEGRATION_REVISION}"/>
+  </imports>
+</manifest>
+EOF
+fi
+
+FUCHSIA_SHA="$(git rev-parse HEAD)"
+mkdir -p .jiri_root/update_history
+cat > .jiri_root/update_history/latest <<EOF
+<snapshot>
+  <projects>
+    <project name="fuchsia"
+             path="."
+             remote="https://fuchsia.googlesource.com/fuchsia"
+             revision="${FUCHSIA_SHA}"/>
+    <project name="integration"
+             path="integration"
+             remote="https://fuchsia.googlesource.com/integration"
+             revision="${INTEGRATION_REVISION}"/>
+  </projects>
+  <packages>
+  </packages>
+</snapshot>
+EOF
+
+# 4. Jiri-generated files (hooks that normally run after `jiri update`).
+log "Generating build-info files..."
+bash build/info/create_jiri_hook_files.sh
+
+log "Extracting python wheels..."
+if ls prebuilt/third_party/pydantic-core-wheel/*.whl >/dev/null 2>&1; then
+  bash tools/build/scripts/extract_pydantic_core_wheel.sh
+fi
+if ls prebuilt/third_party/protobuf-py3-wheel/*.whl >/dev/null 2>&1; then
+  bash tools/build/scripts/extract_protobuf_py3_wheel.sh
+fi
+
+log "Done. Next:"
+log "  fx set bringup.qemu-arm64"
+log "  fx build"

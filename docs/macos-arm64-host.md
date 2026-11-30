@@ -56,6 +56,20 @@ mac but are still published and required when a mac host cross-builds:
 `jq` and `fastboot` have no mac CIPD packages at these pins; the bootstrap
 script symlinks Homebrew binaries into `prebuilt/third_party/...` as bridges.
 
+For **Linux** hosts, `scripts/bootstrap.sh` generates the equivalent ensure
+file from the tree's jiri manifests with
+`scripts/generate-prebuilts-ensure.py` (Linux platforms are properly tagged
+in the manifests, so no hand maintenance is needed there; jq and fastboot
+come from CIPD). The generated file skips the large debug-symbol packages
+that a product build does not consume. The macOS file cannot be generated
+the same way because it also carries the packages that are still published
+for mac-arm64 but no longer tagged for it in the manifests.
+
+Continuous integration (`.github/workflows/build.yml`) runs the full
+bootstrap + `fx set bringup.qemu-arm64` + `fx build` on macOS arm64, Linux
+x64 and Linux arm64 hosts on every PR to `apple-t8122`, plus an emulator
+boot smoke test (`scripts/ci/emulator-smoke.sh`) on macOS.
+
 ### 2. The Bazel workspace runs on the mac execution platform
 
 Host tools are built by Bazel on a platform declared in

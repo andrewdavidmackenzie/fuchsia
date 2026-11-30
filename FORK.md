@@ -20,8 +20,8 @@ Branches:
 
 | Branch | Contents |
 | --- | --- |
-| `main` | Mirror of upstream `main`; tip content is byte-identical to upstream. |
-| `apple-t8122` | Apple T8122 (M2) bring-up series (11 commits) plus the fork README note. Based on the upstream snapshot of 2026-09-20 (`1aaa12ae3b3f`). |
+| `main` | Mirror of upstream `main`; tip content is byte-identical to upstream. **Never receives direct work.** |
+| `apple-t8122` | The fork's long-lived integration branch: the Apple T8122 (M2) bring-up series plus all macOS-host work. Periodically rebased or merged on new upstream `main` (see below). |
 | `rest` | 8 further commits on top of the T8122 series (no README note). |
 
 Remotes:
@@ -31,6 +31,33 @@ Remotes:
 | `origin` | This fork on GitHub. |
 | `googlesource` | Canonical upstream; fetches `main` only. |
 | `integralpilot` | The GitHub repository this tree was originally cloned from (kept for reference). |
+
+## How work lands (branches and PRs)
+
+`main` stays a clean, byte-identical mirror of upstream so that rebases and
+diffs against upstream are always trustworthy. All work — including the
+macOS host support — lands on `apple-t8122` through pull requests:
+
+1. Branch feature work off the current `apple-t8122`:
+
+   ```sh
+   git checkout apple-t8122 && git pull
+   git checkout -b <topic>-<short-description>
+   ```
+
+2. Push the branch to `origin` and open a PR **targeting `apple-t8122`**
+   (never `main`).
+
+3. The `build` workflow (`.github/workflows/build.yml`) runs on every PR and
+   builds `bringup.qemu-arm64` on the full host matrix — macOS arm64
+   (including an emulator boot smoke test), Linux x64 and Linux arm64 — so
+   a PR cannot regress a host platform silently.
+
+4. After review, squash- or merge-commit the PR into `apple-t8122`.
+
+Upstream changes flow the other way: `main` is refreshed from
+`googlesource` (see *Updating the Mirror*), and `apple-t8122` is rebased or
+merged onto it (see *Rebasing the work branches*).
 
 ## Why `main` is a rewrite, not a plain copy
 

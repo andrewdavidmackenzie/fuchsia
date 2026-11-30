@@ -81,6 +81,7 @@ tables_generator_tests_*.txt
 ### Directories to be ignored across the tree
 .cipd/
 .cipd-client
+scripts/generated-prebuilts.ensure
 .idea/
 
 ### Top-level directories
