@@ -440,7 +440,11 @@
 /* #undef HAVE_MBEDTLS_DES_CRYPT_ECB */
 
 /* Define to 1 if you have the memrchr function or macro. */
+/* memrchr is a glibc extension that macOS does not provide; curl's own
+   Curl_memrchr fallback is used there instead. */
+#if !defined(__APPLE__)
 #define HAVE_MEMRCHR 1
+#endif
 
 /* Define to 1 if you have the 'memset_explicit' function. */
 /* #undef HAVE_MEMSET_EXPLICIT */

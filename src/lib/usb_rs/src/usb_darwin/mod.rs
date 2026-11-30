@@ -84,7 +84,7 @@ impl BulkOutEndpoint {
         &'s self,
         _buf: &[u8],
         _zero_packet: ZeroPacket,
-    ) -> Result<impl Future<Output = Result<()>> + use<'s>> {
+    ) -> Result<std::pin::Pin<Box<dyn Future<Output = Result<()>> + 's>>> {
         Err(Error::InterfaceNotFound)
     }
 
