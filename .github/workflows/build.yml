@@ -72,9 +72,15 @@ jobs:
           ./scripts/fx set bringup.qemu-arm64
 
       - name: fx build
+        timeout-minutes: 150
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          ./scripts/fx build
+          # -j 4 bounds peak memory on the 4-vCPU/7GB runner: a previous
+          # run froze mid-stream during link-heavy steps with no error
+          # output (runner-agent loss, consistent with memory pressure).
+          # The step timeout makes any recurrence fail fast instead of
+          # wedging until the job timeout.
+          ./scripts/fx build -j 4
 
       - name: emulator boot smoke test
         if: matrix.platform == 'mac-arm64'
