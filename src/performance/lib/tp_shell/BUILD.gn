@@ -232,7 +232,11 @@ python_library("tp_shell") {
   enable_mypy = true
 
   _arch = host_cpu
-  data_sources = [ "//prebuilt/third_party/perfetto/trace_processor_shell/linux-$_arch/trace_processor_shell" ]
+  _os = "linux"
+  if (host_os == "mac") {
+    _os = "mac"
+  }
+  data_sources = [ "//prebuilt/third_party/perfetto/trace_processor_shell/${_os}-${_arch}/trace_processor_shell" ]
   data_package_name = "bin"
 }
 

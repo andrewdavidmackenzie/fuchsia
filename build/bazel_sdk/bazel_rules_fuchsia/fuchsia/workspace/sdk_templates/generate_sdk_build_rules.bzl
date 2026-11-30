@@ -1756,15 +1756,23 @@ def _generate_sdk_build_rules(
         meta = dir_to_meta[dir]
         metas = list(meta.values())
         if dir == "tools":
-            if "aemu_internal" not in [val.get("name") for val in metas]:
-                metas.append({
-                    "name": "aemu_internal",
-                    "root": "tools",
-                    "type": "companion_host_tool",
-                    "_meta_path": "tools/x64/aemu_internal-meta.json",
-                    "_meta_sdk_root": metas[0]["_meta_sdk_root"],
-                    "_no_meta": True,
-                })
+            # The emulator is not shipped in the IDK; add empty placeholder
+            # host tools for it, one per host architecture, since
+            # //:fuchsia_toolchain_info references aemu_internal_<host arch>.
+            for _arch in ["x64", "arm64"]:
+                _has_arch_placeholder = any(
+                    val.get("name") == "aemu_internal" and ("/%s/" % _arch) in val.get("_meta_path", "")
+                    for val in metas
+                )
+                if not _has_arch_placeholder:
+                    metas.append({
+                        "name": "aemu_internal",
+                        "root": "tools",
+                        "type": "companion_host_tool",
+                        "_meta_path": "tools/%s/aemu_internal-meta.json" % _arch,
+                        "_meta_sdk_root": metas[0]["_meta_sdk_root"],
+                        "_no_meta": True,
+                    })
         _process_dir(
             runtime,
             dir,
