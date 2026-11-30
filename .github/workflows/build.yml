@@ -37,6 +37,14 @@ jobs:
           #   os: ubuntu-24.04-arm
     env:
       USE_BAZEL_VERSION: 8.5.1
+      # ccache settings: content-based compiler check (the prebuilt clang's
+      # mtime is not a reliable version signal), stable relative paths, and
+      # a size cap that keeps the repo's total cache quota in check
+      # (~4-5 GB prebuilts + 3 GB ccache < 10 GB).
+      CCACHE_COMPILERCHECK: content
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 3G
     steps:
       - name: checkout
         uses: actions/checkout@v4
@@ -45,11 +53,37 @@ jobs:
 
       # macOS needs a newer bash first on PATH (scripts/fx and the devshell
       # scripts rely on bash 4+ features; the system bash is 3.2). Harmless
-      # on Linux.
+      # on Linux. ccache rides along (see the cache steps below, issue #4).
       - name: add homebrew to PATH
         run: |
-          brew install bash
+          brew install bash ccache
           echo "/opt/homebrew/bin" >> "${GITHUB_PATH}"
+
+      # Restore the CIPD prebuilts tree keyed on the ensure-file inputs
+      # (issue #4, phase 1). The bootstrap's `cipd ensure` reconciles the
+      # desired state afterwards in ~30s instead of downloading ~13.5 GB.
+      # NOTE for the (currently disabled) Linux legs: the post-job save
+      # reads this path relative to GITHUB_WORKSPACE, which is not where
+      # the relocated build populates prebuilt/ — switch the path to
+      # /mnt/fuchsia/fuchsia/prebuilt when they are re-enabled.
+      - name: cache prebuilts
+        uses: actions/cache@v4
+        with:
+          path: prebuilt
+          key: prebuilts-${{ matrix.platform }}-${{ hashFiles('scripts/mac-arm64-prebuilts.ensure',
+                                               'scripts/filter-prebuilts-ensure.py') }}
+
+      # Rolling ccache for C/C++ compiles (issue #4, phase 2a). The unique
+      # run-id key forces a fresh save each run; restore-keys reuse the
+      # most recent entry. NOTE: the build drops -Werror while use_ccache
+      # is set (build/config/BUILD.gn), so cached runs are less strict —
+      # flip this off for port-validation runs where warnings matter.
+      - name: cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-${{ matrix.platform }}-v1-${{ github.run_id }}
+          restore-keys: ccache-${{ matrix.platform }}-v1-
 
       # The default Linux runner disk is too small for a Fuchsia build
       # (prebuilts + out/ need ~50 GB); /mnt has the space.
@@ -69,12 +103,14 @@ jobs:
       - name: fx set
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          ./scripts/fx set bringup.qemu-arm64
+          ccache -z >/dev/null 2>&1 || true
+          ./scripts/fx set bringup.qemu-arm64 --ccache
 
       - name: fx build
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           ./scripts/fx build
+          ccache -s 2>/dev/null || true
 
       - name: emulator boot smoke test
         if: matrix.platform == 'mac-arm64'
