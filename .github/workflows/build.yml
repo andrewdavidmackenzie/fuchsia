@@ -72,15 +72,16 @@ jobs:
           ./scripts/fx set bringup.qemu-arm64
 
       - name: fx build
-        timeout-minutes: 150
+        timeout-minutes: 300
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          # -j 4 bounds peak memory on the 4-vCPU/7GB runner: a previous
-          # run froze mid-stream during link-heavy steps with no error
-          # output (runner-agent loss, consistent with memory pressure).
-          # The step timeout makes any recurrence fail fast instead of
-          # wedging until the job timeout.
-          ./scripts/fx build -j 4
+          # Default ninja parallelism (~5-6 jobs on the 4-vCPU runner)
+          # completes the ~50k-step build in roughly 4.5-5h; the earlier
+          # -j 4 attempt was too slow for any single-job budget. The step
+          # timeout below the job timeout makes a wedged run (observed
+          # once: log silent for 1h+ with jobs in flight) fail visibly
+          # instead of hanging until the job timeout.
+          ./scripts/fx build
 
       - name: emulator boot smoke test
         if: matrix.platform == 'mac-arm64'
