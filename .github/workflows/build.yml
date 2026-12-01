@@ -19,7 +19,10 @@ on:
 
 permissions:
   contents: read
-  actions: read
+  # write lets the restore step drop a corrupt chain artifact instead of
+  # wedging every later cycle on it (scoped to out-dir-* names it failed
+  # to apply).
+  actions: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -121,11 +124,19 @@ jobs:
       # The default Linux runner disk is too small for a Fuchsia build
       # (prebuilts + out/ need ~50 GB); /mnt has the space.
       # Resume a previous attempt at this exact branch head (issue #4:
-      # complete the first build incrementally). Find the newest artifact
-      # named for the head SHA across all runs (each cycle uploads one;
-      # re-running a run would delete its artifacts, so cycles are always
-      # separate runs), download and extract it. tar preserves every
-      # recorded mtime, which is exactly what the bank needs: ninja's
+      # complete the first build incrementally). The bank is a CHAIN of
+      # per-cycle delta artifacts named out-dir-<sha>-dNNNNNN (the
+      # workflow run number, zero-padded so name sort = apply order).
+      # Each cycle banks only what it built; a complete out/ is ~100 GB
+      # (~20 GB compressed), far past the 10 GB single-artifact cap, so
+      # re-uploading the whole bank every cycle could never finish. The
+      # restore applies the chain in order - deltas are disjoint files
+      # (each cycle's new outputs plus the rewritten .ninja_log/
+      # .ninja_deps and gn files), so the restored tree is exactly the
+      # last successful cycle's out/. A cycle whose upload failed
+      # contributes nothing and its edges stay dirty, so gaps heal; a
+      # corrupt artifact is deleted rather than retried forever. tar
+      # preserves every recorded mtime, which is what ninja needs:
       # .ninja_log/.ninja_deps record the mtime each output had when it
       # was built, and restored outputs must keep those mtimes. Never
       # touch out/ here - see the backdate step below for why.
@@ -134,18 +145,46 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ART_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=out-dir-${HEAD_SHA}&per_page=1" \
-            -q '.artifacts[0].id // empty' 2>/dev/null || true)
-          if [ -n "$ART_ID" ]; then
-            echo "downloading artifact $ART_ID..."
-            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ART_ID}/zip" > out-dir.zip
-            unzip -o -q out-dir.zip && rm out-dir.zip
-            du -sh out-dir.tar.zst
-            tar --zstd -xf out-dir.tar.zst && rm out-dir.tar.zst
+          # Newest artifact per name (a name can exist from several
+          # runs), chain names only, in run-number order.
+          CHAIN=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+            -q '[.artifacts[] | select(.name | startswith("out-dir-'"${HEAD_SHA}"'-d"))]
+                | group_by(.name) | map(max_by(.created_at)) | sort_by(.name)
+                | .[] | "\(.id) \(.name)"' 2>/dev/null || true)
+          if [ -n "$CHAIN" ]; then
+            echo "$CHAIN" | while read -r ID NAME; do
+              if gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > bank.zip \
+                 && unzip -o -q bank.zip && tar --zstd -xf out-dir.tar.zst; then
+                echo "applied $NAME"
+              else
+                echo "::warning::dropping corrupt chain artifact $NAME"
+                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}" || true
+              fi
+              rm -f bank.zip out-dir.tar.zst
+            done
             echo "restored: $(du -sh out | cut -f1)"
           else
-            echo "no previous build directory; starting fresh"
+            # One-time migration from the pre-chain scheme: adopt the
+            # newest legacy full bank (out-dir-<40-hex>, any sha - today
+            # that is this same source tree's bank) as this chain's base.
+            # Keep its tar so the save step can re-upload it as d000000;
+            # after that the chain is self-contained.
+            BASE_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+              -q '[.artifacts[] | select(.name | test("^out-dir-[0-9a-f]{40}$"))]
+                  | max_by(.created_at) | .id // empty' 2>/dev/null || true)
+            if [ -n "$BASE_ID" ]; then
+              gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${BASE_ID}/zip" > bank.zip
+              unzip -o -q bank.zip && rm bank.zip
+              tar --zstd -xf out-dir.tar.zst
+              echo "MIGRATE_BASE=true" >> "${GITHUB_ENV}"
+              echo "adopted legacy bank ${BASE_ID}: $(du -sh out | cut -f1)"
+            else
+              echo "no previous build directory; starting fresh"
+            fi
           fi
+          # Watermark for this cycle's delta: everything in out/ newer
+          # than this moment is what the save step banks.
+          mkdir -p out && touch out/.restore-watermark
 
       - name: relocate to the large disk (linux)
         if: runner.os == 'Linux'
@@ -199,29 +238,55 @@ jobs:
           ./scripts/fx build -j 4
           ccache -s 2>/dev/null || true
 
-      # Save the build directory on every outcome (including the fx build
-      # step timeout) so the next run of the same commit resumes from
-      # here. A ~100 GB out/ compresses to roughly half as tar.zst (the
-      # .o files dominate); public repos get free artifact storage with
-      # no 10 GB actions/cache quota. Short retention keeps storage tidy,
-      # and the SHA key means superseded commits never restore.
+      # Bank this cycle's delta on every outcome (including the fx build
+      # step timeout): everything in out/ newer than the restore
+      # watermark - this cycle's new outputs plus the rewritten
+      # .ninja_log/.ninja_deps and gn build files. thinlto-cache is a
+      # compiler cache, not a ninja output (~10 GB of the endgame out/):
+      # no edge depends on it, so it is never banked. Public repos get
+      # free artifact storage; short retention keeps it tidy, and the
+      # SHA-keyed names mean superseded commits never restore.
       - name: save build directory
         if: always()
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
+          set -euo pipefail
           if [ -d "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}/out" ]; then
             cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-            tar --zstd \
-              --exclude='clang-crashreports' \
-              --exclude='*.log' \
-              -cf "${GITHUB_WORKSPACE}/out-dir.tar.zst" out
-            du -sh "${GITHUB_WORKSPACE}/out-dir.tar.zst"
+            find out -type f -newer out/.restore-watermark \
+              -not -path '*/thinlto-cache/*' \
+              -not -path '*/clang-crashreports/*' \
+              -not -name '*.log' \
+              -not -name '.restore-watermark' \
+              -print0 > delta-files
+            COUNT=$(tr -cd '\0' < delta-files | wc -c | tr -d ' ')
+            echo "delta: ${COUNT} files"
+            if [ "${COUNT}" -gt 0 ]; then
+              tar --zstd --null --files-from delta-files \
+                -cf "${GITHUB_WORKSPACE}/out-delta.tar.zst"
+              du -sh "${GITHUB_WORKSPACE}/out-delta.tar.zst"
+              printf 'DELTA_ARTIFACT=out-dir-%s-d%06d\n' "${HEAD_SHA}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+            fi
           fi
 
-      - name: upload build directory
-        if: always()
+      - name: upload build delta
+        if: always() && env.DELTA_ARTIFACT != ''
         uses: actions/upload-artifact@v4
         with:
-          name: out-dir-${{ env.HEAD_SHA }}
+          name: ${{ env.DELTA_ARTIFACT }}
+          path: out-delta.tar.zst
+          retention-days: 3
+          compression-level: 0 # already zstd-compressed
+
+      # One-time chain migration: the restore step adopted a legacy full
+      # bank and kept its tar; publish it as this chain's d000000 base so
+      # later cycles never need the legacy fallback again.
+      - name: upload chain base (migration)
+        if: always() && env.MIGRATE_BASE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.HEAD_SHA }}-d000000
           path: out-dir.tar.zst
           retention-days: 3
           compression-level: 0 # already zstd-compressed
