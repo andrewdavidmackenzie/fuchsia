@@ -159,18 +159,16 @@ jobs:
           ./scripts/fx set bringup.qemu-arm64 --ccache
 
       - name: fx build
-        timeout-minutes: 200
+        timeout-minutes: 55
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          # Checkpointed build: -j 4 bounds peak memory (two runs died as
-          # whole runner-VM losses around the big libc.so link at ~step
-          # 12000, which a memory spike best explains; -j 4 was too slow
-          # to finish in one job, but the out/ artifact persists progress
-          # across runs of this commit, so speed no longer matters) and
-          # the 200-minute step timeout checkpoints the job while the
-          # save/upload steps can still run. The orchestrator reruns the
-          # workflow after each checkpoint; each attempt resumes from the
-          # artifact and extends the progress.
+          # Checkpointed build: -j 4 bounds peak memory, and the 55-minute
+          # step timeout ends each cycle while the save/upload steps can
+          # still run (three runs died as whole runner-VM losses at 66,
+          # 103 and 109 minutes of build; staying under that floor means
+          # every cycle banks its progress as an out/ artifact, and the
+          # orchestrator reruns this workflow to resume from it until the
+          # build completes).
           ./scripts/fx build -j 4
           ccache -s 2>/dev/null || true
 
