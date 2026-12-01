@@ -21,7 +21,7 @@ jobs:
   build:
     name: build (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 350
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
@@ -72,7 +72,7 @@ jobs:
           ./scripts/fx set bringup.qemu-arm64
 
       - name: fx build
-        timeout-minutes: 300
+        timeout-minutes: 330
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           # Default ninja parallelism (~5-6 jobs on the 4-vCPU runner)
@@ -80,7 +80,8 @@ jobs:
           # -j 4 attempt was too slow for any single-job budget. The step
           # timeout below the job timeout makes a wedged run (observed
           # once: log silent for 1h+ with jobs in flight) fail visibly
-          # instead of hanging until the job timeout.
+          # instead of hanging until the job timeout, and leaves room for
+          # the emulator boot smoke test inside the 360-minute job cap.
           ./scripts/fx build
 
       - name: emulator boot smoke test
