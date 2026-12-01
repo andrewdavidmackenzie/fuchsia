@@ -56,7 +56,7 @@ jobs:
       # on Linux. ccache rides along (see the cache steps below, issue #4).
       - name: add homebrew to PATH
         run: |
-          brew install bash ccache
+          brew install bash ccache zstd
           echo "/opt/homebrew/bin" >> "${GITHUB_PATH}"
 
       # Restore the CIPD prebuilts tree keyed on the ensure-file inputs
@@ -87,6 +87,37 @@ jobs:
 
       # The default Linux runner disk is too small for a Fuchsia build
       # (prebuilts + out/ need ~50 GB); /mnt has the space.
+      # Resume a previous attempt at this exact commit (issue #4: complete
+      # the first build incrementally). The build directory travels as a
+      # single tar.zst artifact (upload-artifact caps at 10,000 files per
+      # artifact; out/ has millions). The artifact is keyed by commit SHA,
+      # so the sources are byte-identical to what produced the partial
+      # outputs; touching the extracted files afterwards makes ninja
+      # consider everything already built and only the unfinished work
+      # remains. Without the SHA key this would be unsound: fresh
+      # checkouts have fresh source mtimes and would rebuild everything.
+      # NOTE for the (currently disabled) Linux legs: the tar must be
+      # created from the relocated /mnt/fuchsia/fuchsia/out instead.
+      - name: restore build directory
+        uses: actions/download-artifact@v4
+        continue-on-error: true # no artifact on the first attempt
+        with:
+          name: out-dir-${{ github.sha }}
+          path: .
+
+      - name: extract build directory
+        run: |
+          if [ -f out-dir.tar.zst ]; then
+            du -sh out-dir.tar.zst
+            tar --zstd -xf out-dir.tar.zst
+            # Sources from the fresh checkout carry new mtimes; make the
+            # restored outputs newer so ninja skips completed work.
+            find out -exec touch -c {} +
+            echo "restored: $(du -sh out | cut -f1)"
+          else
+            echo "no previous build directory; starting fresh"
+          fi
+
       - name: relocate to the large disk (linux)
         if: runner.os == 'Linux'
         run: |
@@ -107,10 +138,38 @@ jobs:
           ./scripts/fx set bringup.qemu-arm64 --ccache
 
       - name: fx build
+        timeout-minutes: 300
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           ./scripts/fx build
           ccache -s 2>/dev/null || true
+
+      # Save the build directory on every outcome (including the fx build
+      # step timeout) so the next run of the same commit resumes from
+      # here. A ~100 GB out/ compresses to roughly half as tar.zst (the
+      # .o files dominate); public repos get free artifact storage with
+      # no 10 GB actions/cache quota. Short retention keeps storage tidy,
+      # and the SHA key means superseded commits never restore.
+      - name: save build directory
+        if: always()
+        run: |
+          if [ -d "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}/out" ]; then
+            cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+            tar --zstd \
+              --exclude='clang-crashreports' \
+              --exclude='*.log' \
+              -cf "${GITHUB_WORKSPACE}/out-dir.tar.zst" out
+            du -sh "${GITHUB_WORKSPACE}/out-dir.tar.zst"
+          fi
+
+      - name: upload build directory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ github.sha }}
+          path: out-dir.tar.zst
+          retention-days: 3
+          compression-level: 0 # already zstd-compressed
 
       - name: emulator boot smoke test
         if: matrix.platform == 'mac-arm64'
