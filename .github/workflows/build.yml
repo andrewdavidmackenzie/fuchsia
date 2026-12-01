@@ -56,7 +56,10 @@ jobs:
       # on Linux. ccache rides along (see the cache steps below, issue #4).
       - name: add homebrew to PATH
         run: |
-          brew install bash ccache zstd
+          # android-platform-tools provides fastboot: the runner image
+          # ships it inside ~/Library/Android, which the disk-cleanup step
+          # below deletes (~10 GB).
+          brew install bash ccache zstd android-platform-tools
           echo "/opt/homebrew/bin" >> "${GITHUB_PATH}"
 
       # The build needs ~70 GB of out/ on top of ~15 GB of prebuilts, more
