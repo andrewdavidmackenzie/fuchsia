@@ -59,6 +59,24 @@ jobs:
           brew install bash ccache zstd
           echo "/opt/homebrew/bin" >> "${GITHUB_PATH}"
 
+      # The build needs ~70 GB of out/ on top of ~15 GB of prebuilts, more
+      # than the ~72 GB free on a stock macOS runner (a run died with
+      # ENOSPC at 84% of the build steps). Reclaim what the image carries
+      # but this build never touches. Xcode and the macOS SDK stay.
+      - name: free disk space
+        if: runner.os == 'macOS'
+        run: |
+          df -h / | tail -1
+          sudo rm -rf \
+            /Users/runner/Library/Android \
+            /Users/runner/Library/Developer/CoreSimulator \
+            /Library/Developer/CoreSimulator \
+            /usr/local/share/dotnet \
+            /opt/ghc \
+            /usr/local/swift \
+            2>/dev/null || true
+          df -h / | tail -1
+
       # Restore the CIPD prebuilts tree keyed on the ensure-file inputs
       # (issue #4, phase 1). The bootstrap's `cipd ensure` reconciles the
       # desired state afterwards in ~30s instead of downloading ~13.5 GB.
