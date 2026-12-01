@@ -124,10 +124,11 @@ jobs:
       # complete the first build incrementally). Find the newest artifact
       # named for the head SHA across all runs (each cycle uploads one;
       # re-running a run would delete its artifacts, so cycles are always
-      # separate runs), download and extract it, then touch the extracted
-      # files so ninja - whose sources from the fresh checkout carry new
-      # mtimes - considers everything already built and only the
-      # unfinished work remains.
+      # separate runs), download and extract it. tar preserves every
+      # recorded mtime, which is exactly what the bank needs: ninja's
+      # .ninja_log/.ninja_deps record the mtime each output had when it
+      # was built, and restored outputs must keep those mtimes. Never
+      # touch out/ here - see the backdate step below for why.
       - name: restore build directory
         env:
           GH_TOKEN: ${{ github.token }}
@@ -141,7 +142,6 @@ jobs:
             unzip -o -q out-dir.zip && rm out-dir.zip
             du -sh out-dir.tar.zst
             tar --zstd -xf out-dir.tar.zst && rm out-dir.tar.zst
-            find out -exec touch -c {} +
             echo "restored: $(du -sh out | cut -f1)"
           else
             echo "no previous build directory; starting fresh"
@@ -165,6 +165,25 @@ jobs:
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           ccache -z >/dev/null 2>&1 || true
           ./scripts/fx set bringup.qemu-arm64 --ccache
+
+      # Ninja is mtime-based, and at this point two fresh-mtime sources of
+      # dirt exist: the checkout itself, and everything bootstrap rewrote
+      # (submodule update, patches, cipd ensure). Making the restored
+      # outputs look new cannot work - touching out/ desynchronizes the
+      # mtimes .ninja_deps recorded for every deps edge, and bootstrap
+      # re-dates third_party sources after any restore-time touch anyway.
+      # Invert it: keep the mtimes tar preserved, and backdate every build
+      # input to 2000-01-01, safely older than anything in the bank.
+      # Ninja then finds only genuinely unfinished work: missing outputs,
+      # plus outputs of commands the step timeout killed mid-run (those
+      # have no .ninja_log entry, so ninja rebuilds them). This cannot
+      # hide a source change: the bank is keyed on the head SHA, so a new
+      # commit finds no artifact and starts fresh.
+      - name: backdate build inputs
+        run: |
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          find . \( -path ./.git -o -path ./out \) -prune -o \
+            -exec touch -c -h -t 200001010000.00 {} +
 
       - name: fx build
         timeout-minutes: 55
