@@ -159,17 +159,19 @@ jobs:
           ./scripts/fx set bringup.qemu-arm64 --ccache
 
       - name: fx build
-        timeout-minutes: 300
+        timeout-minutes: 200
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          # Default ninja parallelism (~5-6 jobs on the 4-vCPU runner)
-          # completes the ~50k-step build in roughly 4.5-5h; the earlier
-          # -j 4 attempt was too slow for any single-job budget. The step
-          # timeout below the job timeout makes a wedged run (observed
-          # once: log silent for 1h+ with jobs in flight) fail visibly
-          # instead of hanging until the job timeout, and leaves room for
-          # the emulator boot smoke test inside the 360-minute job cap.
-          ./scripts/fx build
+          # Checkpointed build: -j 4 bounds peak memory (two runs died as
+          # whole runner-VM losses around the big libc.so link at ~step
+          # 12000, which a memory spike best explains; -j 4 was too slow
+          # to finish in one job, but the out/ artifact persists progress
+          # across runs of this commit, so speed no longer matters) and
+          # the 200-minute step timeout checkpoints the job while the
+          # save/upload steps can still run. The orchestrator reruns the
+          # workflow after each checkpoint; each attempt resumes from the
+          # artifact and extends the progress.
+          ./scripts/fx build -j 4
           ccache -s 2>/dev/null || true
 
       # Save the build directory on every outcome (including the fx build
