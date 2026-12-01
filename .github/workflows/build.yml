@@ -12,6 +12,14 @@ on:
     branches: [apple-t8122]
   pull_request:
     branches: [apple-t8122]
+  # Used by the orchestrator to run resumption cycles: unlike re-running a
+  # pull_request run (which deletes that run's artifacts), a dispatched run
+  # is a new run and leaves previous runs' artifacts intact.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -37,6 +45,10 @@ jobs:
           #   os: ubuntu-24.04-arm
     env:
       USE_BAZEL_VERSION: 8.5.1
+      # The build-directory artifact is keyed on the branch head SHA, which
+      # is stable across pull_request runs (whose github.sha is the merge
+      # commit) and workflow_dispatch runs (whose github.sha is the head).
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       # ccache settings: content-based compiler check (the prebuilt clang's
       # mtime is not a reliable version signal), stable relative paths, and
       # a size cap that keeps the repo's total cache quota in check
@@ -108,31 +120,27 @@ jobs:
 
       # The default Linux runner disk is too small for a Fuchsia build
       # (prebuilts + out/ need ~50 GB); /mnt has the space.
-      # Resume a previous attempt at this exact commit (issue #4: complete
-      # the first build incrementally). The build directory travels as a
-      # single tar.zst artifact (upload-artifact caps at 10,000 files per
-      # artifact; out/ has millions). The artifact is keyed by commit SHA,
-      # so the sources are byte-identical to what produced the partial
-      # outputs; touching the extracted files afterwards makes ninja
-      # consider everything already built and only the unfinished work
-      # remains. Without the SHA key this would be unsound: fresh
-      # checkouts have fresh source mtimes and would rebuild everything.
-      # NOTE for the (currently disabled) Linux legs: the tar must be
-      # created from the relocated /mnt/fuchsia/fuchsia/out instead.
+      # Resume a previous attempt at this exact branch head (issue #4:
+      # complete the first build incrementally). Find the newest artifact
+      # named for the head SHA across all runs (each cycle uploads one;
+      # re-running a run would delete its artifacts, so cycles are always
+      # separate runs), download and extract it, then touch the extracted
+      # files so ninja - whose sources from the fresh checkout carry new
+      # mtimes - considers everything already built and only the
+      # unfinished work remains.
       - name: restore build directory
-        uses: actions/download-artifact@v4
-        continue-on-error: true # no artifact on the first attempt
-        with:
-          name: out-dir-${{ github.sha }}
-          path: .
-
-      - name: extract build directory
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -f out-dir.tar.zst ]; then
+          set -euo pipefail
+          ART_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=out-dir-${HEAD_SHA}&per_page=1" \
+            -q '.artifacts[0].id // empty' 2>/dev/null || true)
+          if [ -n "$ART_ID" ]; then
+            echo "downloading artifact $ART_ID..."
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ART_ID}/zip" > out-dir.zip
+            unzip -o -q out-dir.zip && rm out-dir.zip
             du -sh out-dir.tar.zst
-            tar --zstd -xf out-dir.tar.zst
-            # Sources from the fresh checkout carry new mtimes; make the
-            # restored outputs newer so ninja skips completed work.
+            tar --zstd -xf out-dir.tar.zst && rm out-dir.tar.zst
             find out -exec touch -c {} +
             echo "restored: $(du -sh out | cut -f1)"
           else
@@ -194,7 +202,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: out-dir-${{ github.sha }}
+          name: out-dir-${{ env.HEAD_SHA }}
           path: out-dir.tar.zst
           retention-days: 3
           compression-level: 0 # already zstd-compressed
