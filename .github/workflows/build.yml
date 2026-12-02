@@ -19,10 +19,7 @@ on:
 
 permissions:
   contents: read
-  # write lets the restore step drop a corrupt chain artifact instead of
-  # wedging every later cycle on it (scoped to out-dir-* names it failed
-  # to apply).
-  actions: write
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -174,54 +171,79 @@ jobs:
               echo "adopted chain of $K (differs only under .github/)"
             fi
           fi
-          if [ -n "$CHAIN" ]; then
-            echo "$CHAIN" | while read -r ID NAME; do
-              # Delta artifacts contain out-delta.tar.zst; the migrated
-              # legacy base contains out-dir.tar.zst. Handle either.
-              if gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > bank.zip \
-                 && unzip -o -q bank.zip; then
-                TARBALL=""
-                for T in out-dir.tar.zst out-delta.tar.zst; do
-                  if [ -f "$T" ]; then TARBALL="$T"; break; fi
-                done
-                if [ -n "$TARBALL" ] && tar --zstd -xf "$TARBALL"; then
-                  echo "applied $NAME"
-                  rm -f "$TARBALL" bank.zip
-                else
-                  echo "::warning::dropping corrupt chain artifact $NAME"
-                  gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}" || true
-                  rm -f bank.zip out-dir.tar.zst out-delta.tar.zst
+          # Apply chain artifacts in order. A failed download is far more
+          # likely than a corrupt artifact (the API lags under load), so
+          # never delete: skip and let the missing work rebuild. Deleting
+          # good artifacts on network blips once ate a live chain.
+          apply_chain() {
+            echo "$1" | while read -r ID NAME; do
+              OK=false
+              for TRY in 1 2; do
+                if gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > bank.zip \
+                   && unzip -o -q bank.zip; then
+                  # Deltas contain out-delta.tar.zst; the migrated legacy
+                  # base contains out-dir.tar.zst. Handle either.
+                  TARBALL=""
+                  for T in out-dir.tar.zst out-delta.tar.zst; do
+                    if [ -f "$T" ]; then TARBALL="$T"; break; fi
+                  done
+                  if [ -n "$TARBALL" ] && tar --zstd -xf "$TARBALL"; then
+                    echo "applied $NAME"
+                    rm -f "$TARBALL" bank.zip
+                    OK=true
+                    break
+                  fi
                 fi
-              else
-                echo "::warning::dropping corrupt chain artifact $NAME"
-                gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}" || true
-                rm -f bank.zip
+                sleep 10
+              done
+              if [ "$OK" != true ]; then
+                echo "::warning::could not apply $NAME; skipping (its work will rebuild)"
+                rm -f bank.zip out-dir.tar.zst out-delta.tar.zst
               fi
             done
-            echo "restored: $(du -sh out | cut -f1)"
-          else
-            # Legacy full bank (pre-chain scheme): same adoption rule.
-            # Keep its tar so the save step can re-publish it as this
-            # chain's d000000 under the adopted key.
+          }
+          # Adopt the newest legacy full bank (pre-chain scheme) as a
+          # chain base; keep its tar so the save step can re-publish it
+          # as d000000. "set-key" also adopts the legacy key as BANK_KEY.
+          adopt_legacy() {
             BASE=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
               -q '[.artifacts[] | select(.name | test("^out-dir-[0-9a-f]{40}$"))]
                   | max_by(.created_at) | "\(.id) \(.name)"' 2>/dev/null || true)
-            if [ -n "$BASE" ]; then
-              BASE_ID=$(echo "$BASE" | cut -d" " -f1)
-              BASE_KEY=$(echo "$BASE" | cut -d" " -f2 | sed 's/^out-dir-//')
-              if adoptable "$BASE_KEY"; then
-                BANK_KEY="$BASE_KEY"
-                gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${BASE_ID}/zip" > bank.zip
-                unzip -o -q bank.zip && rm bank.zip
-                tar --zstd -xf out-dir.tar.zst
-                echo "MIGRATE_BASE=true" >> "${GITHUB_ENV}"
-                echo "adopted legacy bank of $BASE_KEY: $(du -sh out | cut -f1)"
-              else
-                echo "legacy bank of $BASE_KEY is not adoptable (source differs); starting fresh"
-              fi
-            else
+            if [ -z "$BASE" ]; then
               echo "no previous build directory; starting fresh"
+              return 1
             fi
+            BASE_ID=$(echo "$BASE" | cut -d" " -f1)
+            BASE_KEY=$(echo "$BASE" | cut -d" " -f2 | sed 's/^out-dir-//')
+            if ! adoptable "$BASE_KEY"; then
+              echo "legacy bank of $BASE_KEY is not adoptable (source differs); starting fresh"
+              return 1
+            fi
+            if [ "$1" = "set-key" ]; then
+              BANK_KEY="$BASE_KEY"
+            fi
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${BASE_ID}/zip" > bank.zip
+            unzip -o -q bank.zip && rm bank.zip
+            tar --zstd -xf out-dir.tar.zst
+            echo "MIGRATE_BASE=true" >> "${GITHUB_ENV}"
+            echo "adopted legacy base of $BASE_KEY: $(du -sh out | cut -f1)"
+            return 0
+          }
+          if [ -n "$CHAIN" ]; then
+            if echo "$CHAIN" | grep -q -- "-d000000$"; then
+              apply_chain "$CHAIN"
+            else
+              # The chain lost its base (artifacts deleted). Re-adopt a
+              # legacy base under the chain's key, then apply whatever
+              # deltas survive on top; the re-published d000000 heals
+              # the chain for later cycles.
+              echo "chain is missing its d000000 base; re-adopting a legacy base under it"
+              adopt_legacy "own-key" || true
+              apply_chain "$CHAIN"
+            fi
+            echo "restored: $(du -sh out | cut -f1)"
+          else
+            adopt_legacy "set-key" || true
           fi
           echo "BANK_KEY=${BANK_KEY}" >> "${GITHUB_ENV}"
           # Watermark for this cycle's delta: everything in out/ newer
