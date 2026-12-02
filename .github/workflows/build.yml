@@ -180,7 +180,10 @@ jobs:
               # legacy base contains out-dir.tar.zst. Handle either.
               if gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > bank.zip \
                  && unzip -o -q bank.zip; then
-                TARBALL=$(ls out-dir.tar.zst out-delta.tar.zst 2>/dev/null | head -1)
+                TARBALL=""
+                for T in out-dir.tar.zst out-delta.tar.zst; do
+                  if [ -f "$T" ]; then TARBALL="$T"; break; fi
+                done
                 if [ -n "$TARBALL" ] && tar --zstd -xf "$TARBALL"; then
                   echo "applied $NAME"
                   rm -f "$TARBALL" bank.zip
