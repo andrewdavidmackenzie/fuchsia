@@ -300,6 +300,16 @@ jobs:
           set -euo pipefail
           if [ -d "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}/out" ]; then
             cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+            # Quiesce build processes that outlived the timed-out step:
+            # the runner's step timeout does not reliably kill the
+            # fx -> ninja -> clang tree, and ninja keeps finishing work
+            # (creating files and renaming .tmp files) for minutes,
+            # racing the find/tar below. Partial outputs of killed
+            # commands have no .ninja_log entry, so the next cycle
+            # rebuilds them - killing here is safe.
+            pkill -9 -f "third_party/ninja" 2>/dev/null || true
+            pkill -9 -f "third_party/clang" 2>/dev/null || true
+            sleep 5
             OK=0
             for ATTEMPT in 1 2 3; do
               find out -type f -newer out/.restore-watermark \
@@ -308,6 +318,7 @@ jobs:
                 -not -name '*.log' \
                 -not -name '*.rsp' \
                 -not -name '*.d' \
+                -not -name '*.tmp' \
                 -not -name '.restore-watermark' \
                 -print0 > delta-files
               COUNT=$(tr -cd '\0' < delta-files | wc -c | tr -d ' ')
