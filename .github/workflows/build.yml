@@ -145,43 +145,82 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # Newest artifact per name (a name can exist from several
-          # runs), chain names only, in run-number order.
-          CHAIN=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
-            -q '[.artifacts[] | select(.name | startswith("out-dir-'"${HEAD_SHA}"'-d"))]
-                | group_by(.name) | map(max_by(.created_at)) | sort_by(.name)
-                | .[] | "\(.id) \(.name)"' 2>/dev/null || true)
+          # A bank key names a source state. Workflow-only commits must
+          # not orphan a working chain, so when this head has no chain we
+          # adopt the newest existing one - but only after proving via
+          # git diff that it differs from this head only under .github/.
+          adoptable() {
+            git fetch -q --depth=1 origin "$1" 2>/dev/null || return 1
+            [ -z "$(git diff --name-only "$1" HEAD -- . ':(exclude).github' 2>/dev/null)" ]
+          }
+          chain_of() {
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+              -q '[.artifacts[] | select(.name | startswith("out-dir-'"$1"'-d"))]
+                  | group_by(.name) | map(max_by(.created_at)) | sort_by(.name)
+                  | .[] | "\(.id) \(.name)"' 2>/dev/null || true
+          }
+          CHAIN=$(chain_of "${HEAD_SHA}")
+          BANK_KEY="${HEAD_SHA}"
+          if [ -z "$CHAIN" ]; then
+            K=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+              -q '[.artifacts[] | select(.name | test("^out-dir-[0-9a-f]{40}-d[0-9]{6}$"))]
+                  | map(.key = (.name | sub("^out-dir-"; "") | sub("-d[0-9]{6}$"; "")))
+                  | group_by(.key) | map(max_by(.created_at))
+                  | map(select(.key != "'"$HEAD_SHA"'"))
+                  | max_by(.created_at) | .key // empty' 2>/dev/null || true)
+            if [ -n "$K" ] && adoptable "$K"; then
+              BANK_KEY="$K"
+              CHAIN=$(chain_of "$K")
+              echo "adopted chain of $K (differs only under .github/)"
+            fi
+          fi
           if [ -n "$CHAIN" ]; then
             echo "$CHAIN" | while read -r ID NAME; do
+              # Delta artifacts contain out-delta.tar.zst; the migrated
+              # legacy base contains out-dir.tar.zst. Handle either.
               if gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > bank.zip \
-                 && unzip -o -q bank.zip && tar --zstd -xf out-dir.tar.zst; then
-                echo "applied $NAME"
+                 && unzip -o -q bank.zip; then
+                TARBALL=$(ls out-dir.tar.zst out-delta.tar.zst 2>/dev/null | head -1)
+                if [ -n "$TARBALL" ] && tar --zstd -xf "$TARBALL"; then
+                  echo "applied $NAME"
+                  rm -f "$TARBALL" bank.zip
+                else
+                  echo "::warning::dropping corrupt chain artifact $NAME"
+                  gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}" || true
+                  rm -f bank.zip out-dir.tar.zst out-delta.tar.zst
+                fi
               else
                 echo "::warning::dropping corrupt chain artifact $NAME"
                 gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}" || true
+                rm -f bank.zip
               fi
-              rm -f bank.zip out-dir.tar.zst
             done
             echo "restored: $(du -sh out | cut -f1)"
           else
-            # One-time migration from the pre-chain scheme: adopt the
-            # newest legacy full bank (out-dir-<40-hex>, any sha - today
-            # that is this same source tree's bank) as this chain's base.
-            # Keep its tar so the save step can re-upload it as d000000;
-            # after that the chain is self-contained.
-            BASE_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+            # Legacy full bank (pre-chain scheme): same adoption rule.
+            # Keep its tar so the save step can re-publish it as this
+            # chain's d000000 under the adopted key.
+            BASE=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
               -q '[.artifacts[] | select(.name | test("^out-dir-[0-9a-f]{40}$"))]
-                  | max_by(.created_at) | .id // empty' 2>/dev/null || true)
-            if [ -n "$BASE_ID" ]; then
-              gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${BASE_ID}/zip" > bank.zip
-              unzip -o -q bank.zip && rm bank.zip
-              tar --zstd -xf out-dir.tar.zst
-              echo "MIGRATE_BASE=true" >> "${GITHUB_ENV}"
-              echo "adopted legacy bank ${BASE_ID}: $(du -sh out | cut -f1)"
+                  | max_by(.created_at) | "\(.id) \(.name)"' 2>/dev/null || true)
+            if [ -n "$BASE" ]; then
+              BASE_ID=$(echo "$BASE" | cut -d" " -f1)
+              BASE_KEY=$(echo "$BASE" | cut -d" " -f2 | sed 's/^out-dir-//')
+              if adoptable "$BASE_KEY"; then
+                BANK_KEY="$BASE_KEY"
+                gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${BASE_ID}/zip" > bank.zip
+                unzip -o -q bank.zip && rm bank.zip
+                tar --zstd -xf out-dir.tar.zst
+                echo "MIGRATE_BASE=true" >> "${GITHUB_ENV}"
+                echo "adopted legacy bank of $BASE_KEY: $(du -sh out | cut -f1)"
+              else
+                echo "legacy bank of $BASE_KEY is not adoptable (source differs); starting fresh"
+              fi
             else
               echo "no previous build directory; starting fresh"
             fi
           fi
+          echo "BANK_KEY=${BANK_KEY}" >> "${GITHUB_ENV}"
           # Watermark for this cycle's delta: everything in out/ newer
           # than this moment is what the save step banks.
           mkdir -p out && touch out/.restore-watermark
@@ -243,9 +282,13 @@ jobs:
       # watermark - this cycle's new outputs plus the rewritten
       # .ninja_log/.ninja_deps and gn build files. thinlto-cache is a
       # compiler cache, not a ninja output (~10 GB of the endgame out/):
-      # no edge depends on it, so it is never banked. Public repos get
-      # free artifact storage; short retention keeps it tidy, and the
-      # SHA-keyed names mean superseded commits never restore.
+      # no edge depends on it, so it is never banked. Neither are .rsp
+      # response files or depfiles: ninja deletes the former after each
+      # command and re-creates both before whichever edge needs them, and
+      # the dying build of a timed-out cycle keeps deleting them for a
+      # short while after the step ends - a file can vanish between the
+      # find and the tar, so the tar retries with a fresh listing until
+      # the wind-down is done.
       - name: save build directory
         if: always()
         env:
@@ -254,19 +297,31 @@ jobs:
           set -euo pipefail
           if [ -d "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}/out" ]; then
             cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-            find out -type f -newer out/.restore-watermark \
-              -not -path '*/thinlto-cache/*' \
-              -not -path '*/clang-crashreports/*' \
-              -not -name '*.log' \
-              -not -name '.restore-watermark' \
-              -print0 > delta-files
-            COUNT=$(tr -cd '\0' < delta-files | wc -c | tr -d ' ')
-            echo "delta: ${COUNT} files"
-            if [ "${COUNT}" -gt 0 ]; then
-              tar --zstd --null --files-from delta-files \
-                -cf "${GITHUB_WORKSPACE}/out-delta.tar.zst"
+            OK=0
+            for ATTEMPT in 1 2 3; do
+              find out -type f -newer out/.restore-watermark \
+                -not -path '*/thinlto-cache/*' \
+                -not -path '*/clang-crashreports/*' \
+                -not -name '*.log' \
+                -not -name '*.rsp' \
+                -not -name '*.d' \
+                -not -name '.restore-watermark' \
+                -print0 > delta-files
+              COUNT=$(tr -cd '\0' < delta-files | wc -c | tr -d ' ')
+              echo "delta: ${COUNT} files (attempt ${ATTEMPT})"
+              [ "${COUNT}" -gt 0 ] || { OK=1; break; }
+              if tar --zstd --null --files-from delta-files \
+                   -cf "${GITHUB_WORKSPACE}/out-delta.tar.zst" 2>tar.err; then
+                OK=1
+                break
+              fi
+              echo "tar failed on vanished transient files; retrying:"
+              head -3 tar.err || true
+              sleep 20
+            done
+            if [ "${OK}" = 1 ] && [ -f "${GITHUB_WORKSPACE}/out-delta.tar.zst" ]; then
               du -sh "${GITHUB_WORKSPACE}/out-delta.tar.zst"
-              printf 'DELTA_ARTIFACT=out-dir-%s-d%06d\n' "${HEAD_SHA}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+              printf 'DELTA_ARTIFACT=out-dir-%s-d%06d\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
             fi
           fi
 
@@ -280,13 +335,14 @@ jobs:
           compression-level: 0 # already zstd-compressed
 
       # One-time chain migration: the restore step adopted a legacy full
-      # bank and kept its tar; publish it as this chain's d000000 base so
-      # later cycles never need the legacy fallback again.
+      # bank and kept its tar; publish it as this chain's d000000 base
+      # (under the adopted key) so later cycles never need the legacy
+      # fallback again.
       - name: upload chain base (migration)
         if: always() && env.MIGRATE_BASE == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: out-dir-${{ env.HEAD_SHA }}-d000000
+          name: out-dir-${{ env.BANK_KEY }}-d000000
           path: out-dir.tar.zst
           retention-days: 3
           compression-level: 0 # already zstd-compressed
