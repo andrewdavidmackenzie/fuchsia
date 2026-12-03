@@ -181,10 +181,11 @@ jobs:
               for TRY in 1 2; do
                 if gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > bank.zip \
                    && unzip -o -q bank.zip; then
-                  # Deltas contain out-delta.tar.zst; the migrated legacy
-                  # base contains out-dir.tar.zst. Handle either.
+                  # Deltas contain out-delta.tar.zst, snapshot segments
+                  # contain out-snap.tar.zst, and the migrated legacy
+                  # base contains out-dir.tar.zst. Handle all three.
                   TARBALL=""
-                  for T in out-dir.tar.zst out-delta.tar.zst; do
+                  for T in out-dir.tar.zst out-delta.tar.zst out-snap.tar.zst; do
                     if [ -f "$T" ]; then TARBALL="$T"; break; fi
                   done
                   if [ -n "$TARBALL" ] && tar --zstd -xf "$TARBALL"; then
