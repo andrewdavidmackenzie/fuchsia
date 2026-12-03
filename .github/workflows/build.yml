@@ -246,6 +246,12 @@ jobs:
             adopt_legacy "set-key" || true
           fi
           echo "BANK_KEY=${BANK_KEY}" >> "${GITHUB_ENV}"
+          # build-id stamps are bookkeeping the restat cacher regenerates
+          # per command; one captured mid-write by a snapshot poisoned
+          # the cacher (truncated hash -> 'remove .build-id/' -> FATAL)
+          # and blocked the kernel rust edge on every retry. They are
+          # never banked and always dropped on restore.
+          find out -name '*.build-id.stamp' -delete 2>/dev/null || true
           # Watermark for this cycle's delta: everything in out/ newer
           # than this moment is what the save step banks.
           mkdir -p out && touch out/.restore-watermark
@@ -318,6 +324,7 @@ jobs:
             -not -path '*/thinlto-cache/*' \
             -not -path '*/clang-crashreports/*' \
             -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+            -not -name '*.build-id.stamp' \
             -not -name '.restore-watermark' -print0 > snap-files
           COUNT=$(tr -cd '\0' < snap-files | wc -c | tr -d ' ')
           echo "snapshot 1: ${COUNT} files"
@@ -358,6 +365,7 @@ jobs:
             -not -path '*/thinlto-cache/*' \
             -not -path '*/clang-crashreports/*' \
             -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+            -not -name '*.build-id.stamp' \
             -not -name '.restore-watermark' -print0 > snap-files
           COUNT=$(tr -cd '\0' < snap-files | wc -c | tr -d ' ')
           echo "snapshot 2: ${COUNT} files"
@@ -398,6 +406,7 @@ jobs:
             -not -path '*/thinlto-cache/*' \
             -not -path '*/clang-crashreports/*' \
             -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+            -not -name '*.build-id.stamp' \
             -not -name '.restore-watermark' -print0 > snap-files
           COUNT=$(tr -cd '\0' < snap-files | wc -c | tr -d ' ')
           echo "snapshot 3: ${COUNT} files"
@@ -464,6 +473,7 @@ jobs:
                 -not -name '*.rsp' \
                 -not -name '*.d' \
                 -not -name '*.tmp' \
+                -not -name '*.build-id.stamp' \
                 -not -name '.restore-watermark' \
                 -print0 > delta-files
               COUNT=$(tr -cd '\0' < delta-files | wc -c | tr -d ' ')
