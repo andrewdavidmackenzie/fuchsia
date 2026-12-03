@@ -160,8 +160,8 @@ jobs:
           BANK_KEY="${HEAD_SHA}"
           if [ -z "$CHAIN" ]; then
             K=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
-              -q '[.artifacts[] | select(.name | test("^out-dir-[0-9a-f]{40}-d[0-9]{6}$"))]
-                  | map(.key = (.name | sub("^out-dir-"; "") | sub("-d[0-9]{6}$"; "")))
+              -q '[.artifacts[] | select(.name | test("^out-dir-[0-9a-f]{40}-d[0-9]{6}(-p[0-9]+)?$"))]
+                  | map(.key = (.name | sub("^out-dir-"; "") | sub("-d[0-9]{6}(-p[0-9]+)?$"; "")))
                   | group_by(.key) | map(max_by(.created_at))
                   | map(select(.key != "'"$HEAD_SHA"'"))
                   | max_by(.created_at) | .key // empty' 2>/dev/null || true)
@@ -288,17 +288,140 @@ jobs:
           find . \( -path ./.git -o -path ./out \) -prune -o \
             -exec touch -c -h -t 200001010000.00 {} +
 
-      - name: fx build
-        timeout-minutes: 55
+      # Build in four short segments with a banked snapshot between them.
+      # The hosted runners have a broad death window (~15-40 min into a
+      # job); a single 55-minute window lost everything when one died.
+      # Each segment resumes ninja where the last left off (the build is
+      # incremental), and each snapshot banks that segment's outputs as
+      # its own delta artifact - a run that dies at minute 40 keeps what
+      # it built by minute 26. The segment timeout can leave the build
+      # tree running (the runner's step kill is unreliable), so every
+      # snapshot kills it first; partial outputs of killed commands have
+      # no .ninja_log entry and are rebuilt by design.
+      - name: build segment 1
+        timeout-minutes: 13
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          # Checkpointed build: -j 4 bounds peak memory, and the 55-minute
-          # step timeout ends each cycle while the save/upload steps can
-          # still run (three runs died as whole runner-VM losses at 66,
-          # 103 and 109 minutes of build; staying under that floor means
-          # every cycle banks its progress as an out/ artifact, and the
-          # orchestrator reruns this workflow to resume from it until the
-          # build completes).
+          ./scripts/fx build -j 4
+
+      - name: snapshot 1
+        if: always()
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          pkill -9 -f "third_party/ninja" 2>/dev/null || true
+          pkill -9 -f "third_party/clang" 2>/dev/null || true
+          sleep 5
+          find out -type f -newer out/.restore-watermark \
+            -not -path '*/thinlto-cache/*' \
+            -not -path '*/clang-crashreports/*' \
+            -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+            -not -name '.restore-watermark' -print0 > snap-files
+          COUNT=$(tr -cd '\0' < snap-files | wc -c | tr -d ' ')
+          echo "snapshot 1: ${COUNT} files"
+          if [ "${COUNT}" -gt 0 ]; then
+            tar --zstd --null --files-from snap-files \
+              -cf "${GITHUB_WORKSPACE}/out-snap.tar.zst"
+            printf 'SNAP1=out-dir-%s-d%06d-p1\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+            touch out/.restore-watermark
+          fi
+
+      - name: upload snapshot 1
+        if: always() && env.SNAP1 != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SNAP1 }}
+          path: out-snap.tar.zst
+          retention-days: 3
+          compression-level: 0 # already zstd-compressed
+
+      - name: build segment 2
+        if: always()
+        timeout-minutes: 13
+        run: |
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          ./scripts/fx build -j 4
+
+      - name: snapshot 2
+        if: always()
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          pkill -9 -f "third_party/ninja" 2>/dev/null || true
+          pkill -9 -f "third_party/clang" 2>/dev/null || true
+          sleep 5
+          find out -type f -newer out/.restore-watermark \
+            -not -path '*/thinlto-cache/*' \
+            -not -path '*/clang-crashreports/*' \
+            -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+            -not -name '.restore-watermark' -print0 > snap-files
+          COUNT=$(tr -cd '\0' < snap-files | wc -c | tr -d ' ')
+          echo "snapshot 2: ${COUNT} files"
+          if [ "${COUNT}" -gt 0 ]; then
+            tar --zstd --null --files-from snap-files \
+              -cf "${GITHUB_WORKSPACE}/out-snap.tar.zst"
+            printf 'SNAP2=out-dir-%s-d%06d-p2\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+            touch out/.restore-watermark
+          fi
+
+      - name: upload snapshot 2
+        if: always() && env.SNAP2 != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SNAP2 }}
+          path: out-snap.tar.zst
+          retention-days: 3
+          compression-level: 0 # already zstd-compressed
+
+      - name: build segment 3
+        if: always()
+        timeout-minutes: 13
+        run: |
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          ./scripts/fx build -j 4
+
+      - name: snapshot 3
+        if: always()
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          pkill -9 -f "third_party/ninja" 2>/dev/null || true
+          pkill -9 -f "third_party/clang" 2>/dev/null || true
+          sleep 5
+          find out -type f -newer out/.restore-watermark \
+            -not -path '*/thinlto-cache/*' \
+            -not -path '*/clang-crashreports/*' \
+            -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+            -not -name '.restore-watermark' -print0 > snap-files
+          COUNT=$(tr -cd '\0' < snap-files | wc -c | tr -d ' ')
+          echo "snapshot 3: ${COUNT} files"
+          if [ "${COUNT}" -gt 0 ]; then
+            tar --zstd --null --files-from snap-files \
+              -cf "${GITHUB_WORKSPACE}/out-snap.tar.zst"
+            printf 'SNAP3=out-dir-%s-d%06d-p3\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+            touch out/.restore-watermark
+          fi
+
+      - name: upload snapshot 3
+        if: always() && env.SNAP3 != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SNAP3 }}
+          path: out-snap.tar.zst
+          retention-days: 3
+          compression-level: 0 # already zstd-compressed
+
+      - name: build segment 4
+        if: always()
+        timeout-minutes: 13
+        run: |
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           ./scripts/fx build -j 4
           ccache -s 2>/dev/null || true
 
@@ -357,7 +480,7 @@ jobs:
             done
             if [ "${OK}" = 1 ] && [ -f "${GITHUB_WORKSPACE}/out-delta.tar.zst" ]; then
               du -sh "${GITHUB_WORKSPACE}/out-delta.tar.zst"
-              printf 'DELTA_ARTIFACT=out-dir-%s-d%06d\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+              printf 'DELTA_ARTIFACT=out-dir-%s-d%06d-p4\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
             fi
           fi
 
