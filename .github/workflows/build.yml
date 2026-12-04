@@ -19,7 +19,10 @@ on:
 
 permissions:
   contents: read
-  actions: read
+  # write lets the final steps dispatch the next cycle and rerun the PR
+  # check, so the pipeline self-perpetuates on GitHub's side and does not
+  # depend on any external machine staying online.
+  actions: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -492,6 +495,7 @@ jobs:
             if [ "${OK}" = 1 ] && [ -f "${GITHUB_WORKSPACE}/out-delta.tar.zst" ]; then
               du -sh "${GITHUB_WORKSPACE}/out-delta.tar.zst"
               printf 'DELTA_ARTIFACT=out-dir-%s-d%06d-p4\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+              printf 'BANKED_COUNT=%s\n' "${COUNT}" >> "${GITHUB_ENV}"
             fi
           fi
 
@@ -522,3 +526,30 @@ jobs:
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           scripts/ci/emulator-smoke.sh
+
+      # Self-perpetuate: when a dispatched cycle ends without green but
+      # banked real work, dispatch the next one from GitHub's side - the
+      # pipeline then needs no external machine online. The BANKED_COUNT
+      # guard stops a cycle that can no longer make progress (a fast
+      # failing build banks only meta-file crumbs) from spawning an
+      # endless retry chain.
+      - name: dispatch next cycle
+        if: failure() && github.event_name == 'workflow_dispatch' && env.BANKED_COUNT > 500
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "banked ${BANKED_COUNT} files; dispatching the next cycle"
+          gh workflow run build.yml --repo "${GITHUB_REPOSITORY}" --ref "${{ github.ref_name }}" || true
+
+      # On green: rerun the newest pull_request run so the PR check
+      # restores the completed bank, builds nothing, and turns green.
+      - name: rerun PR check
+        if: success() && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR_RUN=$(gh run list --repo "${GITHUB_REPOSITORY}" --branch macos-aarch64-host --event pull_request --limit 1 --json databaseId -q '.[0].databaseId // empty')
+          if [ -n "$PR_RUN" ]; then
+            echo "build is green; rerunning PR run $PR_RUN"
+            gh run rerun "$PR_RUN" --repo "${GITHUB_REPOSITORY}"
+          fi
