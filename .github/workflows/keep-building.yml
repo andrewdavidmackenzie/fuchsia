@@ -2,16 +2,20 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-# Keep the macos-aarch64-host build cycling until it goes green. Runs on
-# a schedule from the default branch (scheduled workflows only fire
-# here): if a build cycle is already running, do nothing; if the newest
-# run went green, do nothing; otherwise dispatch the next cycle. This
-# heals stalls from frozen runners that die before their own
-# self-dispatch step, without any external machine being online.
+# Keep the macos-aarch64-host build cycling until it goes green. Fires
+# whenever a build run completes (workflow_run - an event, unlike the
+# schedule trigger which GitHub delays or drops for new workflows), plus
+# a 20-minute cron as a backstop: if a cycle is already running, do
+# nothing; if the newest run went green, do nothing; otherwise dispatch
+# the next cycle. This heals stalls from runners that freeze before
+# their own self-dispatch step, with no external machine involved.
 
 name: keep-building
 
 on:
+  workflow_run:
+    workflows: [build]
+    types: [completed]
   schedule:
     - cron: "*/20 * * * *"
   workflow_dispatch:
