@@ -341,7 +341,19 @@ jobs:
         timeout-minutes: 25
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          ./scripts/fx build -j 4
+          set -o pipefail
+          # Step summaries survive runner-log loss (three failures today
+          # were undiagnosable because GitHub dropped the log blobs); on
+          # failure, preserve the build error in the run summary.
+          ./scripts/fx build -j 4 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg1.log" || {
+            {
+              echo "## build segment 1 failed"
+              echo '```'
+              tail -n 60 "${RUNNER_TEMP:-/tmp}/seg1.log"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          }
 
       - name: snapshot 1
         if: always()
@@ -420,7 +432,16 @@ jobs:
         timeout-minutes: 25
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          ./scripts/fx build -j 4
+          set -o pipefail
+          ./scripts/fx build -j 4 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg2.log" || {
+            {
+              echo "## build segment 2 failed"
+              echo '```'
+              tail -n 60 "${RUNNER_TEMP:-/tmp}/seg2.log"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          }
 
       - name: snapshot 2
         if: always()
@@ -490,7 +511,16 @@ jobs:
         timeout-minutes: 25
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          ./scripts/fx build -j 4
+          set -o pipefail
+          ./scripts/fx build -j 4 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg3.log" || {
+            {
+              echo "## build segment 3 failed"
+              echo '```'
+              tail -n 60 "${RUNNER_TEMP:-/tmp}/seg3.log"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          }
 
       - name: snapshot 3
         if: always()
@@ -560,7 +590,16 @@ jobs:
         timeout-minutes: 25
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          ./scripts/fx build -j 4
+          set -o pipefail
+          ./scripts/fx build -j 4 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg4.log" || {
+            {
+              echo "## build segment 4 failed"
+              echo '```'
+              tail -n 60 "${RUNNER_TEMP:-/tmp}/seg4.log"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          }
           ccache -s 2>/dev/null || true
 
       # Bank this cycle's delta on every outcome (including the fx build
