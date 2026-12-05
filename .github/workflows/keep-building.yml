@@ -1,0 +1,248 @@
+# Copyright 2026 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# One-shot maintenance: compact the out/ bank.
+#
+# The chain of per-cycle deltas has grown to ~80GB compressed while the
+# unique content it restores is only ~63GB (killed-partial outputs get
+# re-banked after rebuilds). Every cycle pays a ~75-minute restore for
+# that bloat. This job restores the chain once, deduplicates it (tar
+# extraction keeps the newest copy of each path), and re-banks the
+# result as a fresh chain under the CURRENT branch head's key:
+#
+#   bin 1  -> out-dir-<new key>-d000000      (out-dir.tar.zst)
+#   bin N  -> out-dir-<new key>-d000000-pN   (out-snap.tar.zst)
+#
+# All bins sort before any future delta (run numbers are past d000100),
+# the bare -d000000 satisfies the restore's chain-has-its-base check,
+# and the bins are disjoint file sets so their mutual order does not
+# matter. Future cycles dispatched at this head find the compacted
+# chain directly - no adoption, ~25GB to download instead of ~80GB.
+#
+# The old chain is left untouched (never delete banked artifacts).
+#
+# Dispatch (the file lives on ci/rebank-base under the keep-building.yml
+# filename so it is addressable; the default branch's real
+# keep-building.yml is unaffected):
+#   gh workflow run keep-building.yml --ref ci/rebank-base
+
+name: compact-bank
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  OLD_KEY: 9b88e034f325758e60a15040b36fa94856192838
+  NEW_KEY: 9b3bb3f878266f0371158f819fd7968b9c7d4d15
+
+jobs:
+  compact:
+    runs-on: macos-latest
+    timeout-minutes: 300
+    steps:
+      - name: free disk space
+        run: |
+          df -h / | tail -1
+          sudo rm -rf \
+            /Users/runner/Library/Android \
+            /Users/runner/Library/Developer/CoreSimulator \
+            /Library/Developer/CoreSimulator \
+            /usr/local/share/dotnet \
+            /opt/ghc \
+            /usr/local/swift \
+            2>/dev/null || true
+          df -h / | tail -1
+
+      # Same apply logic as build.yml's restore step, hardcoded to the
+      # old key: download each chain artifact, extract its tarball on
+      # top of out/. Later-named artifacts win (tar overwrite), which
+      # is exactly the dedup we want. Never delete on failure - skip.
+      - name: restore the old chain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+            -q '[.artifacts[] | select(.name | startswith("out-dir-'"$OLD_KEY"'-d"))]
+                | group_by(.name) | map(max_by(.created_at)) | sort_by(.name)
+                | .[] | "\(.id) \(.name)"' > chain.txt
+          echo "chain artifacts: $(wc -l < chain.txt | tr -d ' ')"
+          while read -r ID NAME; do
+            OK=false
+            for TRY in 1 2; do
+              if gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > bank.zip \
+                 && unzip -o -q bank.zip; then
+                TARBALL=""
+                for T in out-dir.tar.zst out-delta.tar.zst out-snap.tar.zst; do
+                  if [ -f "$T" ]; then TARBALL="$T"; break; fi
+                done
+                if [ -n "$TARBALL" ] && tar --zstd -xf "$TARBALL"; then
+                  echo "applied $NAME"
+                  rm -f "$TARBALL" bank.zip
+                  OK=true
+                  break
+                fi
+              fi
+              sleep 10
+            done
+            if [ "$OK" != true ]; then
+              echo "::warning::could not apply $NAME"
+              rm -f bank.zip out-dir.tar.zst out-delta.tar.zst out-snap.tar.zst
+            fi
+          done < chain.txt
+          find out -name '*.build-id.stamp' -delete 2>/dev/null || true
+          echo "restored: $(du -sh out | cut -f1)"
+
+      # Partition the bankable files into 12 size-balanced bins (~5-6GB
+      # apparent each; worst-case compressed stays far under the 10GiB
+      # artifact cap). Newline-separated lists are safe here: fuchsia
+      # build output paths contain no newlines.
+      - name: partition into bins
+        run: |
+          set -euo pipefail
+          find out -type f \
+            -not -path '*/thinlto-cache/*' \
+            -not -path '*/clang-crashreports/*' \
+            -not -name '*.log' -not -name '*.rsp' -not -name '*.d' \
+            -not -name '*.tmp' -not -name '*.build-id.stamp' \
+            -print | while IFS= read -r f; do
+              echo "$(stat -f%z "$f") $f"
+            done > sizes.txt
+          echo "bankable files: $(wc -l < sizes.txt | tr -d ' ')"
+          sort -rn sizes.txt | awk '
+            {
+              line = $0
+              sub(/^[0-9]+ /, "", line)
+              n = $1 + 0
+              if (!init) { for (i = 1; i <= 12; i++) sz[i] = 0; init = 1 }
+              m = 1
+              for (i = 2; i <= 12; i++) if (sz[i] < sz[m]) m = i
+              sz[m] += n
+              print line > ("bin." m ".files")
+            }'
+          for N in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if [ -s "bin.${N}.files" ]; then
+              echo "bin ${N}: $(wc -l < bin.${N}.files | tr -d ' ') files"
+              echo "BIN${N}=1" >> "${GITHUB_ENV}"
+            fi
+          done
+
+      - name: tar the bins
+        run: |
+          set -euo pipefail
+          for N in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            [ -f "bin.${N}.files" ] || continue
+            mkdir -p "bins/${N}"
+            if [ "${N}" = 1 ]; then
+              tar --zstd --files-from "bin.${N}.files" -cf "bins/${N}/out-dir.tar.zst"
+            else
+              tar --zstd --files-from "bin.${N}.files" -cf "bins/${N}/out-snap.tar.zst"
+            fi
+            du -sh "bins/${N}"
+          done
+
+      # upload-artifact@v4 stores the file relative to the least common
+      # ancestor of the matched paths, so each artifact unzips to a
+      # bare out-dir.tar.zst / out-snap.tar.zst - exactly what the
+      # restore step looks for.
+      - name: upload bin 1
+        if: env.BIN1 == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.NEW_KEY }}-d000000
+          path: bins/1/out-dir.tar.zst
+          retention-days: 5
+          compression-level: 0
+      - name: upload bin 2
+        if: env.BIN2 == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.NEW_KEY }}-d000000-p2
+          path: bins/2/out-snap.tar.zst
+          retention-days: 5
+          compression-level: 0
+      - name: upload bin 3
+        if: env.BIN3 == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.NEW_KEY }}-d000000-p3
+          path: bins/3/out-snap.tar.zst
+          retention-days: 5
+          compression-level: 0
+      - name: upload bin 4
+        if: env.BIN4 == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.NEW_KEY }}-d000000-p4
+          path: bins/4/out-snap.tar.zst
+          retention-days: 5
+          compression-level: 0
+      - name: upload bin 5
+        if: env.BIN5 == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.NEW_KEY }}-d000000-p5
+          path: bins/5/out-snap.tar.zst
+          retention-days: 5
+          compression-level: 0
+      - name: upload bin 6
+        if: env.BIN6 == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.NEW_KEY }}-d000000-p6
+          path: bins/6/out-snap.tar.zst
+          retention-days: 5
+          compression-level: 0
+      - name: upload bin 7
+        if: env.BIN7 == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.NEW_KEY }}-d000000-p7
+          path: bins/7/out-snap.tar.zst
+          retention-days: 5
+          compression-level: 0
+      - name: upload bin 8
+        if: env.BIN8 == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.NEW_KEY }}-d000000-p8
+          path: bins/8/out-snap.tar.zst
+          retention-days: 5
+          compression-level: 0
+      - name: upload bin 9
+        if: env.BIN9 == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.NEW_KEY }}-d000000-p9
+          path: bins/9/out-snap.tar.zst
+          retention-days: 5
+          compression-level: 0
+      - name: upload bin 10
+        if: env.BIN10 == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.NEW_KEY }}-d000000-p10
+          path: bins/10/out-snap.tar.zst
+          retention-days: 5
+          compression-level: 0
+      - name: upload bin 11
+        if: env.BIN11 == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.NEW_KEY }}-d000000-p11
+          path: bins/11/out-snap.tar.zst
+          retention-days: 5
+          compression-level: 0
+      - name: upload bin 12
+        if: env.BIN12 == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.NEW_KEY }}-d000000-p12
+          path: bins/12/out-snap.tar.zst
+          retention-days: 5
+          compression-level: 0
