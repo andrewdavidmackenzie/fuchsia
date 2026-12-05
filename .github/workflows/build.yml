@@ -85,6 +85,10 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           df -h / | tail -1
+          # The homebrew bottle cache from the install above and the
+          # user caches are a few more GB the endgame needs.
+          /opt/homebrew/bin/brew cleanup --prune=all 2>/dev/null || true
+          rm -rf ~/Library/Caches 2>/dev/null || true
           sudo rm -rf \
             /Users/runner/Library/Android \
             /Users/runner/Library/Developer/CoreSimulator \
@@ -324,6 +328,22 @@ jobs:
           pkill -9 -f "third_party/ninja" 2>/dev/null || true
           pkill -9 -f "third_party/clang" 2>/dev/null || true
           sleep 5
+          # The endgame out/ (~100 GB) plus the thinlto cache (~10 GB)
+          # crowds the runner disk: snapshot tars and link steps start
+          # failing with ENOSPC once the bank approaches complete (a
+          # cycle lost snapshots 2-4 to it). The thinlto cache is
+          # regenerable and never banked; ccache is spent by the time
+          # the tail (rust/LTO links) runs. Drop them when tight.
+          AVAIL=$(df -g / | awk 'NR==2 {print $4}')
+          echo "disk available: ${AVAIL:-?} GB"
+          if [ "${AVAIL:-999}" -lt 25 ]; then
+            echo "low disk; dropping thinlto-cache"
+            rm -rf out/*/thinlto-cache 2>/dev/null || true
+          fi
+          if [ "${AVAIL:-999}" -lt 12 ]; then
+            echo "very low disk; dropping ccache"
+            rm -rf "${HOME}/.ccache" 2>/dev/null || true
+          fi
           find out -type f -newer out/.restore-watermark \
             -not -path '*/thinlto-cache/*' \
             -not -path '*/clang-crashreports/*' \
@@ -333,10 +353,32 @@ jobs:
           COUNT=$(tr -cd '\0' < snap-files | wc -c | tr -d ' ')
           echo "snapshot 1: ${COUNT} files"
           if [ "${COUNT}" -gt 0 ]; then
-            tar --zstd --null --files-from snap-files \
-              -cf "${GITHUB_WORKSPACE}/out-snap.tar.zst"
-            printf 'SNAP1=out-dir-%s-d%06d-p1\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
-            touch out/.restore-watermark
+            # tar can fail on a transient that vanished between the
+            # find and the tar (the dying build keeps deleting files
+            # for a while); retry with a fresh listing. On persistent
+            # failure leave the watermark alone so the next snapshot
+            # re-attempts these files.
+            OK=0
+            for ATTEMPT in 1 2 3; do
+              if tar --zstd --null --files-from snap-files \
+                   -cf "${GITHUB_WORKSPACE}/out-snap.tar.zst" 2>tar.err; then
+                OK=1
+                break
+              fi
+              echo "tar attempt ${ATTEMPT} failed:"
+              head -3 tar.err || true
+              find out -type f -newer out/.restore-watermark \
+                -not -path '*/thinlto-cache/*' \
+                -not -path '*/clang-crashreports/*' \
+                -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+                -not -name '*.build-id.stamp' \
+                -not -name '.restore-watermark' -print0 > snap-files
+              sleep 10
+            done
+            if [ "${OK}" = 1 ]; then
+              printf 'SNAP1=out-dir-%s-d%06d-p1\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+              touch out/.restore-watermark
+            fi
           fi
 
       - name: upload snapshot 1
@@ -365,6 +407,18 @@ jobs:
           pkill -9 -f "third_party/ninja" 2>/dev/null || true
           pkill -9 -f "third_party/clang" 2>/dev/null || true
           sleep 5
+          # Reclaim regenerable caches when the disk gets tight (see
+          # snapshot 1 for the rationale).
+          AVAIL=$(df -g / | awk 'NR==2 {print $4}')
+          echo "disk available: ${AVAIL:-?} GB"
+          if [ "${AVAIL:-999}" -lt 25 ]; then
+            echo "low disk; dropping thinlto-cache"
+            rm -rf out/*/thinlto-cache 2>/dev/null || true
+          fi
+          if [ "${AVAIL:-999}" -lt 12 ]; then
+            echo "very low disk; dropping ccache"
+            rm -rf "${HOME}/.ccache" 2>/dev/null || true
+          fi
           find out -type f -newer out/.restore-watermark \
             -not -path '*/thinlto-cache/*' \
             -not -path '*/clang-crashreports/*' \
@@ -374,10 +428,27 @@ jobs:
           COUNT=$(tr -cd '\0' < snap-files | wc -c | tr -d ' ')
           echo "snapshot 2: ${COUNT} files"
           if [ "${COUNT}" -gt 0 ]; then
-            tar --zstd --null --files-from snap-files \
-              -cf "${GITHUB_WORKSPACE}/out-snap.tar.zst"
-            printf 'SNAP2=out-dir-%s-d%06d-p2\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
-            touch out/.restore-watermark
+            OK=0
+            for ATTEMPT in 1 2 3; do
+              if tar --zstd --null --files-from snap-files \
+                   -cf "${GITHUB_WORKSPACE}/out-snap.tar.zst" 2>tar.err; then
+                OK=1
+                break
+              fi
+              echo "tar attempt ${ATTEMPT} failed:"
+              head -3 tar.err || true
+              find out -type f -newer out/.restore-watermark \
+                -not -path '*/thinlto-cache/*' \
+                -not -path '*/clang-crashreports/*' \
+                -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+                -not -name '*.build-id.stamp' \
+                -not -name '.restore-watermark' -print0 > snap-files
+              sleep 10
+            done
+            if [ "${OK}" = 1 ]; then
+              printf 'SNAP2=out-dir-%s-d%06d-p2\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+              touch out/.restore-watermark
+            fi
           fi
 
       - name: upload snapshot 2
@@ -406,6 +477,18 @@ jobs:
           pkill -9 -f "third_party/ninja" 2>/dev/null || true
           pkill -9 -f "third_party/clang" 2>/dev/null || true
           sleep 5
+          # Reclaim regenerable caches when the disk gets tight (see
+          # snapshot 1 for the rationale).
+          AVAIL=$(df -g / | awk 'NR==2 {print $4}')
+          echo "disk available: ${AVAIL:-?} GB"
+          if [ "${AVAIL:-999}" -lt 25 ]; then
+            echo "low disk; dropping thinlto-cache"
+            rm -rf out/*/thinlto-cache 2>/dev/null || true
+          fi
+          if [ "${AVAIL:-999}" -lt 12 ]; then
+            echo "very low disk; dropping ccache"
+            rm -rf "${HOME}/.ccache" 2>/dev/null || true
+          fi
           find out -type f -newer out/.restore-watermark \
             -not -path '*/thinlto-cache/*' \
             -not -path '*/clang-crashreports/*' \
@@ -415,10 +498,27 @@ jobs:
           COUNT=$(tr -cd '\0' < snap-files | wc -c | tr -d ' ')
           echo "snapshot 3: ${COUNT} files"
           if [ "${COUNT}" -gt 0 ]; then
-            tar --zstd --null --files-from snap-files \
-              -cf "${GITHUB_WORKSPACE}/out-snap.tar.zst"
-            printf 'SNAP3=out-dir-%s-d%06d-p3\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
-            touch out/.restore-watermark
+            OK=0
+            for ATTEMPT in 1 2 3; do
+              if tar --zstd --null --files-from snap-files \
+                   -cf "${GITHUB_WORKSPACE}/out-snap.tar.zst" 2>tar.err; then
+                OK=1
+                break
+              fi
+              echo "tar attempt ${ATTEMPT} failed:"
+              head -3 tar.err || true
+              find out -type f -newer out/.restore-watermark \
+                -not -path '*/thinlto-cache/*' \
+                -not -path '*/clang-crashreports/*' \
+                -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+                -not -name '*.build-id.stamp' \
+                -not -name '.restore-watermark' -print0 > snap-files
+              sleep 10
+            done
+            if [ "${OK}" = 1 ]; then
+              printf 'SNAP3=out-dir-%s-d%06d-p3\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+              touch out/.restore-watermark
+            fi
           fi
 
       - name: upload snapshot 3
@@ -468,6 +568,19 @@ jobs:
             pkill -9 -f "third_party/ninja" 2>/dev/null || true
             pkill -9 -f "third_party/clang" 2>/dev/null || true
             sleep 5
+            # Reclaim regenerable caches when the disk gets tight (see
+            # snapshot 1 for the rationale). The delta tar below also
+            # needs a few GB of staging room on the same volume.
+            AVAIL=$(df -g / | awk 'NR==2 {print $4}')
+            echo "disk available: ${AVAIL:-?} GB"
+            if [ "${AVAIL:-999}" -lt 25 ]; then
+              echo "low disk; dropping thinlto-cache"
+              rm -rf out/*/thinlto-cache 2>/dev/null || true
+            fi
+            if [ "${AVAIL:-999}" -lt 12 ]; then
+              echo "very low disk; dropping ccache"
+              rm -rf "${HOME}/.ccache" 2>/dev/null || true
+            fi
             OK=0
             for ATTEMPT in 1 2 3; do
               find out -type f -newer out/.restore-watermark \
