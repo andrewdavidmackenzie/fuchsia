@@ -345,7 +345,7 @@ jobs:
           # Step summaries survive runner-log loss (three failures today
           # were undiagnosable because GitHub dropped the log blobs); on
           # failure, preserve the build error in the run summary.
-          ./scripts/fx build -j 4 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg1.log" || {
+          ./scripts/fx build -j 2 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg1.log" || {
             {
               echo "## build segment 1 failed"
               echo '```'
@@ -433,7 +433,7 @@ jobs:
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           set -o pipefail
-          ./scripts/fx build -j 4 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg2.log" || {
+          ./scripts/fx build -j 2 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg2.log" || {
             {
               echo "## build segment 2 failed"
               echo '```'
@@ -512,7 +512,7 @@ jobs:
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           set -o pipefail
-          ./scripts/fx build -j 4 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg3.log" || {
+          ./scripts/fx build -j 2 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg3.log" || {
             {
               echo "## build segment 3 failed"
               echo '```'
@@ -591,7 +591,7 @@ jobs:
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           set -o pipefail
-          ./scripts/fx build -j 4 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg4.log" || {
+          ./scripts/fx build -j 2 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg4.log" || {
             {
               echo "## build segment 4 failed"
               echo '```'
