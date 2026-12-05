@@ -36,20 +36,38 @@ jobs:
           REPO=andrewdavidmackenzie/fuchsia
           BRANCH=macos-aarch64-host
 
-          STATE=$(gh run list --repo "$REPO" --branch "$BRANCH" --workflow build.yml \
-            --limit 5 --json status,conclusion \
-            -q '{inprogress: ([.[] | select(.status != "completed")] | length),
-                 newest: (.[0].conclusion // "running")}')
+          # Query the runs API directly. The branch-filtered
+          # `gh run list` lags badly under load; a stale read once made
+          # this tick "see" no cycle running and dispatch a successor
+          # that cancelled a healthy cycle mid-build via the
+          # concurrency group. The raw API has stayed fresh.
+          STATE=$(gh api "repos/${REPO}/actions/runs?per_page=30" --jq '
+            [(.workflow_runs // [])[]
+               | select(.name == "build" and .head_branch == "macos-aarch64-host")]
+            | {inprogress: ([.[] | select(.status != "completed")] | length),
+                 newest: (.[0].conclusion // "running"),
+                 age_min: (if length > 0
+                           then ((now - (.[0].updated_at | fromdateiso8601)) / 60 | floor)
+                           else -1 end)}' 2>/dev/null) || STATE=""
+          if [ -z "$STATE" ]; then
+            echo "run state unavailable; trying again next tick"
+            exit 0
+          fi
           INPROG=$(echo "$STATE" | jq -r .inprogress)
           NEWEST=$(echo "$STATE" | jq -r .newest)
+          AGE=$(echo "$STATE" | jq -r .age_min)
 
-          echo "in-progress: ${INPROG}, newest conclusion: ${NEWEST}"
+          echo "in-progress: ${INPROG}, newest: ${NEWEST}, newest settled: ${AGE} min ago"
           if [ "$INPROG" -gt 0 ]; then
             echo "a cycle is running; nothing to do"
             exit 0
           fi
           if [ "$NEWEST" = "success" ]; then
             echo "build is green; nothing to do"
+            exit 0
+          fi
+          if [ "${AGE:--1}" -lt 5 ]; then
+            echo "no run settled 5+ minutes ago (age=${AGE}); waiting"
             exit 0
           fi
           echo "pipeline is stalled; dispatching a cycle"
