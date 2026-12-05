@@ -303,17 +303,20 @@ jobs:
             -exec touch -c -h -t 200001010000.00 {} +
 
       # Build in four short segments with a banked snapshot between them.
-      # The hosted runners have a broad death window (~15-40 min into a
-      # job); a single 55-minute window lost everything when one died.
-      # Each segment resumes ninja where the last left off (the build is
-      # incremental), and each snapshot banks that segment's outputs as
-      # its own delta artifact - a run that dies at minute 40 keeps what
-      # it built by minute 26. The segment timeout can leave the build
-      # tree running (the runner's step kill is unreliable), so every
-      # snapshot kills it first; partial outputs of killed commands have
-      # no .ninja_log entry and are rebuilt by design.
+      # The hosted runners die at 1.5-2.5h into a job (measured across a
+      # dozen cycles; the historical 15-40min death window no longer
+      # appears), so segments are 25 minutes: long enough to halve the
+      # per-cycle restore/build ratio, short enough that a death costs
+      # at most one segment of unbaked work. Each segment resumes ninja
+      # where the last left off (the build is incremental), and each
+      # snapshot banks that segment's outputs as its own delta artifact
+      # - a run that dies keeps what earlier segments built. The segment
+      # timeout can leave the build tree running (the runner's step
+      # kill is unreliable), so every snapshot kills it first; partial
+      # outputs of killed commands have no .ninja_log entry and are
+      # rebuilt by design.
       - name: build segment 1
-        timeout-minutes: 13
+        timeout-minutes: 25
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           ./scripts/fx build -j 4
@@ -392,7 +395,7 @@ jobs:
 
       - name: build segment 2
         if: always()
-        timeout-minutes: 13
+        timeout-minutes: 25
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           ./scripts/fx build -j 4
@@ -462,7 +465,7 @@ jobs:
 
       - name: build segment 3
         if: always()
-        timeout-minutes: 13
+        timeout-minutes: 25
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           ./scripts/fx build -j 4
@@ -532,7 +535,7 @@ jobs:
 
       - name: build segment 4
         if: always()
-        timeout-minutes: 13
+        timeout-minutes: 25
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           ./scripts/fx build -j 4
