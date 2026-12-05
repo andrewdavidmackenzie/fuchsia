@@ -12,6 +12,17 @@ on:
     branches: [apple-t8122]
   pull_request:
     branches: [apple-t8122]
+  # Used by the orchestrator to run resumption cycles: unlike re-running a
+  # pull_request run (which deletes that run's artifacts), a dispatched run
+  # is a new run and leaves previous runs' artifacts intact.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # write lets the final steps dispatch the next cycle and rerun the PR
+  # check, so the pipeline self-perpetuates on GitHub's side and does not
+  # depend on any external machine staying online.
+  actions: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -21,19 +32,34 @@ jobs:
   build:
     name: build (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 350
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: mac-arm64
             os: macos-latest
-          - platform: linux-x64
-            os: ubuntu-latest
-          - platform: linux-arm64
-            os: ubuntu-24.04-arm
+          # Linux legs disabled until the mac leg has baked; re-enable by
+          # uncommenting. The linux bootstrap (scripts/bootstrap.sh) is
+          # already exercised by these.
+          # - platform: linux-x64
+          #   os: ubuntu-latest
+          # - platform: linux-arm64
+          #   os: ubuntu-24.04-arm
     env:
       USE_BAZEL_VERSION: 8.5.1
+      # The build-directory artifact is keyed on the branch head SHA, which
+      # is stable across pull_request runs (whose github.sha is the merge
+      # commit) and workflow_dispatch runs (whose github.sha is the head).
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      # ccache settings: content-based compiler check (the prebuilt clang's
+      # mtime is not a reliable version signal), stable relative paths, and
+      # a size cap that keeps the repo's total cache quota in check
+      # (~4-5 GB prebuilts + 3 GB ccache < 10 GB).
+      CCACHE_COMPILERCHECK: content
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 3G
     steps:
       - name: checkout
         uses: actions/checkout@v4
@@ -42,12 +68,224 @@ jobs:
 
       # macOS needs a newer bash first on PATH (scripts/fx and the devshell
       # scripts rely on bash 4+ features; the system bash is 3.2). Harmless
-      # on Linux.
+      # on Linux. ccache rides along (see the cache steps below, issue #4).
       - name: add homebrew to PATH
-        run: echo "/opt/homebrew/bin" >> "${GITHUB_PATH}"
+        run: |
+          # android-platform-tools provides fastboot: the runner image
+          # ships it inside ~/Library/Android, which the disk-cleanup step
+          # below deletes (~10 GB).
+          brew install bash ccache zstd android-platform-tools
+          echo "/opt/homebrew/bin" >> "${GITHUB_PATH}"
+
+      # The build needs ~70 GB of out/ on top of ~15 GB of prebuilts, more
+      # than the ~72 GB free on a stock macOS runner (a run died with
+      # ENOSPC at 84% of the build steps). Reclaim what the image carries
+      # but this build never touches. Xcode and the macOS SDK stay.
+      - name: free disk space
+        if: runner.os == 'macOS'
+        run: |
+          df -h / | tail -1
+          # The homebrew bottle cache from the install above and the
+          # user caches are a few more GB the endgame needs.
+          /opt/homebrew/bin/brew cleanup --prune=all 2>/dev/null || true
+          rm -rf ~/Library/Caches 2>/dev/null || true
+          sudo rm -rf \
+            /Users/runner/Library/Android \
+            /Users/runner/Library/Developer/CoreSimulator \
+            /Library/Developer/CoreSimulator \
+            /usr/local/share/dotnet \
+            /opt/ghc \
+            /usr/local/swift \
+            2>/dev/null || true
+          df -h / | tail -1
+
+      # Restore the CIPD prebuilts tree keyed on the ensure-file inputs
+      # (issue #4, phase 1). The bootstrap's `cipd ensure` reconciles the
+      # desired state afterwards in ~30s instead of downloading ~13.5 GB.
+      # NOTE for the (currently disabled) Linux legs: the post-job save
+      # reads this path relative to GITHUB_WORKSPACE, which is not where
+      # the relocated build populates prebuilt/ — switch the path to
+      # /mnt/fuchsia/fuchsia/prebuilt when they are re-enabled.
+      - name: cache prebuilts
+        uses: actions/cache@v4
+        with:
+          path: prebuilt
+          key: prebuilts-${{ matrix.platform }}-${{ hashFiles('scripts/mac-arm64-prebuilts.ensure',
+                                               'scripts/filter-prebuilts-ensure.py') }}
+
+      # Rolling ccache for C/C++ compiles (issue #4, phase 2a). The unique
+      # run-id key forces a fresh save each run; restore-keys reuse the
+      # most recent entry. NOTE: the build drops -Werror while use_ccache
+      # is set (build/config/BUILD.gn), so cached runs are less strict —
+      # flip this off for port-validation runs where warnings matter.
+      - name: cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-${{ matrix.platform }}-v1-${{ github.run_id }}
+          restore-keys: ccache-${{ matrix.platform }}-v1-
+
+      # Rolling bazel disk cache for the Bazel-built host tools (issue
+      # #4, phase 2.2). Bazel's disk cache is content-addressed, so
+      # entries are safe to share across source revisions: a stale
+      # entry is a miss, never a wrong hit. The size cap plus bazel's
+      # background GC keep it within the repo's ~10 GB actions/cache
+      # budget alongside the prebuilts (~4-5 GB) and ccache (3 GB).
+      # The cache dir itself is configured for the build in the next
+      # step; the tree's bazel wrapper (build/bazel/wrapper.bazel.sh)
+      # turns it on from FUCHSIA_BAZEL_DISK_CACHE.
+      - name: cache bazel disk cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.fuchsia-bazel-disk-cache
+          key: bazel-disk-${{ matrix.platform }}-v1-${{ github.run_id }}
+          restore-keys: bazel-disk-${{ matrix.platform }}-v1-
+
+      - name: configure bazel disk cache
+        run: |
+          echo "FUCHSIA_BAZEL_DISK_CACHE=${HOME}/.fuchsia-bazel-disk-cache" >> "${GITHUB_ENV}"
+          echo "FUCHSIA_BAZEL_DISK_CACHE_SIZE=2G" >> "${GITHUB_ENV}"
+          mkdir -p "${HOME}/.fuchsia-bazel-disk-cache"
 
       # The default Linux runner disk is too small for a Fuchsia build
       # (prebuilts + out/ need ~50 GB); /mnt has the space.
+      # Resume a previous attempt at this exact branch head (issue #4:
+      # complete the first build incrementally). The bank is a CHAIN of
+      # per-cycle delta artifacts named out-dir-<sha>-dNNNNNN (the
+      # workflow run number, zero-padded so name sort = apply order).
+      # Each cycle banks only what it built; a complete out/ is ~100 GB
+      # (~20 GB compressed), far past the 10 GB single-artifact cap, so
+      # re-uploading the whole bank every cycle could never finish. The
+      # restore applies the chain in order - deltas are disjoint files
+      # (each cycle's new outputs plus the rewritten .ninja_log/
+      # .ninja_deps and gn files), so the restored tree is exactly the
+      # last successful cycle's out/. A cycle whose upload failed
+      # contributes nothing and its edges stay dirty, so gaps heal; a
+      # corrupt artifact is deleted rather than retried forever. tar
+      # preserves every recorded mtime, which is what ninja needs:
+      # .ninja_log/.ninja_deps record the mtime each output had when it
+      # was built, and restored outputs must keep those mtimes. Never
+      # touch out/ here - see the backdate step below for why.
+      - name: restore build directory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A bank key names a source state. Workflow-only commits must
+          # not orphan a working chain, so when this head has no chain we
+          # adopt the newest existing one - but only after proving via
+          # git diff that it differs from this head only under .github/.
+          adoptable() {
+            git fetch -q --depth=1 origin "$1" 2>/dev/null || return 1
+            [ -z "$(git diff --name-only "$1" HEAD -- . ':(exclude).github' 2>/dev/null)" ]
+          }
+          chain_of() {
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+              -q '[.artifacts[] | select(.name | startswith("out-dir-'"$1"'-d"))]
+                  | group_by(.name) | map(max_by(.created_at)) | sort_by(.name)
+                  | .[] | "\(.id) \(.name)"' 2>/dev/null || true
+          }
+          CHAIN=$(chain_of "${HEAD_SHA}")
+          BANK_KEY="${HEAD_SHA}"
+          if [ -z "$CHAIN" ]; then
+            K=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+              -q '[.artifacts[] | select(.name | test("^out-dir-[0-9a-f]{40}-d[0-9]{6}(-p[0-9]+)?$"))]
+                  | map(.key = (.name | sub("^out-dir-"; "") | sub("-d[0-9]{6}(-p[0-9]+)?$"; "")))
+                  | group_by(.key) | map(max_by(.created_at))
+                  | map(select(.key != "'"$HEAD_SHA"'"))
+                  | max_by(.created_at) | .key // empty' 2>/dev/null || true)
+            if [ -n "$K" ] && adoptable "$K"; then
+              BANK_KEY="$K"
+              CHAIN=$(chain_of "$K")
+              echo "adopted chain of $K (differs only under .github/)"
+            fi
+          fi
+          # Apply chain artifacts in order. A failed download is far more
+          # likely than a corrupt artifact (the API lags under load), so
+          # never delete: skip and let the missing work rebuild. Deleting
+          # good artifacts on network blips once ate a live chain.
+          apply_chain() {
+            echo "$1" | while read -r ID NAME; do
+              OK=false
+              for TRY in 1 2; do
+                if gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${ID}/zip" > bank.zip \
+                   && unzip -o -q bank.zip; then
+                  # Deltas contain out-delta.tar.zst, snapshot segments
+                  # contain out-snap.tar.zst, and the migrated legacy
+                  # base contains out-dir.tar.zst. Handle all three.
+                  TARBALL=""
+                  for T in out-dir.tar.zst out-delta.tar.zst out-snap.tar.zst; do
+                    if [ -f "$T" ]; then TARBALL="$T"; break; fi
+                  done
+                  if [ -n "$TARBALL" ] && tar --zstd -xf "$TARBALL"; then
+                    echo "applied $NAME"
+                    rm -f "$TARBALL" bank.zip
+                    OK=true
+                    break
+                  fi
+                fi
+                sleep 10
+              done
+              if [ "$OK" != true ]; then
+                echo "::warning::could not apply $NAME; skipping (its work will rebuild)"
+                rm -f bank.zip out-dir.tar.zst out-delta.tar.zst
+              fi
+            done
+          }
+          # Adopt the newest legacy full bank (pre-chain scheme) as a
+          # chain base; keep its tar so the save step can re-publish it
+          # as d000000. "set-key" also adopts the legacy key as BANK_KEY.
+          adopt_legacy() {
+            BASE=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+              -q '[.artifacts[] | select(.name | test("^out-dir-[0-9a-f]{40}$"))]
+                  | max_by(.created_at) | "\(.id) \(.name)"' 2>/dev/null || true)
+            if [ -z "$BASE" ]; then
+              echo "no previous build directory; starting fresh"
+              return 1
+            fi
+            BASE_ID=$(echo "$BASE" | cut -d" " -f1)
+            BASE_KEY=$(echo "$BASE" | cut -d" " -f2 | sed 's/^out-dir-//')
+            if ! adoptable "$BASE_KEY"; then
+              echo "legacy bank of $BASE_KEY is not adoptable (source differs); starting fresh"
+              return 1
+            fi
+            if [ "$1" = "set-key" ]; then
+              BANK_KEY="$BASE_KEY"
+            fi
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${BASE_ID}/zip" > bank.zip
+            unzip -o -q bank.zip && rm bank.zip
+            tar --zstd -xf out-dir.tar.zst
+            echo "MIGRATE_BASE=true" >> "${GITHUB_ENV}"
+            echo "adopted legacy base of $BASE_KEY: $(du -sh out | cut -f1)"
+            return 0
+          }
+          if [ -n "$CHAIN" ]; then
+            if echo "$CHAIN" | grep -q -- "-d000000$"; then
+              apply_chain "$CHAIN"
+            else
+              # The chain lost its base (artifacts deleted). Re-adopt a
+              # legacy base under the chain's key, then apply whatever
+              # deltas survive on top; the re-published d000000 heals
+              # the chain for later cycles.
+              echo "chain is missing its d000000 base; re-adopting a legacy base under it"
+              adopt_legacy "own-key" || true
+              apply_chain "$CHAIN"
+            fi
+            echo "restored: $(du -sh out | cut -f1)"
+          else
+            adopt_legacy "set-key" || true
+          fi
+          echo "BANK_KEY=${BANK_KEY}" >> "${GITHUB_ENV}"
+          # build-id stamps are bookkeeping the restat cacher regenerates
+          # per command; one captured mid-write by a snapshot poisoned
+          # the cacher (truncated hash -> 'remove .build-id/' -> FATAL)
+          # and blocked the kernel rust edge on every retry. They are
+          # never banked and always dropped on restore.
+          find out -name '*.build-id.stamp' -delete 2>/dev/null || true
+          # Watermark for this cycle's delta: everything in out/ newer
+          # than this moment is what the save step banks.
+          mkdir -p out && touch out/.restore-watermark
+
       - name: relocate to the large disk (linux)
         if: runner.os == 'Linux'
         run: |
@@ -59,20 +297,439 @@ jobs:
       - name: bootstrap
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          scripts/bootstrap.sh
+          PREBUILTS_MINIMAL=1 scripts/bootstrap.sh
 
       - name: fx set
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          ./scripts/fx set bringup.qemu-arm64
+          ccache -z >/dev/null 2>&1 || true
+          ./scripts/fx set bringup.qemu-arm64 --ccache
 
-      - name: fx build
+      # Ninja is mtime-based, and at this point two fresh-mtime sources of
+      # dirt exist: the checkout itself, and everything bootstrap rewrote
+      # (submodule update, patches, cipd ensure). Making the restored
+      # outputs look new cannot work - touching out/ desynchronizes the
+      # mtimes .ninja_deps recorded for every deps edge, and bootstrap
+      # re-dates third_party sources after any restore-time touch anyway.
+      # Invert it: keep the mtimes tar preserved, and backdate every build
+      # input to 2000-01-01, safely older than anything in the bank.
+      # Ninja then finds only genuinely unfinished work: missing outputs,
+      # plus outputs of commands the step timeout killed mid-run (those
+      # have no .ninja_log entry, so ninja rebuilds them). This cannot
+      # hide a source change: the bank is keyed on the head SHA, so a new
+      # commit finds no artifact and starts fresh.
+      - name: backdate build inputs
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          ./scripts/fx build
+          find . \( -path ./.git -o -path ./out \) -prune -o \
+            -exec touch -c -h -t 200001010000.00 {} +
+
+      # Build in four short segments with a banked snapshot between them.
+      # The hosted runners die at 1.5-2.5h into a job (measured across a
+      # dozen cycles; the historical 15-40min death window no longer
+      # appears), so segments are 25 minutes: long enough to halve the
+      # per-cycle restore/build ratio, short enough that a death costs
+      # at most one segment of unbaked work. Each segment resumes ninja
+      # where the last left off (the build is incremental), and each
+      # snapshot banks that segment's outputs as its own delta artifact
+      # - a run that dies keeps what earlier segments built. The segment
+      # timeout can leave the build tree running (the runner's step
+      # kill is unreliable), so every snapshot kills it first; partial
+      # outputs of killed commands have no .ninja_log entry and are
+      # rebuilt by design.
+      - name: build segment 1
+        timeout-minutes: 25
+        run: |
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          set -o pipefail
+          # Step summaries survive runner-log loss (three failures today
+          # were undiagnosable because GitHub dropped the log blobs); on
+          # failure, preserve the build error in the run summary.
+          ./scripts/fx build -j 2 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg1.log" || {
+            {
+              echo "## build segment 1 failed"
+              echo '```'
+              tail -n 60 "${RUNNER_TEMP:-/tmp}/seg1.log"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          }
+
+      - name: snapshot 1
+        if: always()
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          pkill -9 -f "third_party/ninja" 2>/dev/null || true
+          pkill -9 -f "third_party/clang" 2>/dev/null || true
+          sleep 5
+          # The endgame out/ (~100 GB) plus the thinlto cache (~10 GB)
+          # crowds the runner disk: snapshot tars and link steps start
+          # failing with ENOSPC once the bank approaches complete (a
+          # cycle lost snapshots 2-4 to it). The thinlto cache is
+          # regenerable and never banked; ccache is spent by the time
+          # the tail (rust/LTO links) runs. Drop them when tight.
+          AVAIL=$(df -g / | awk 'NR==2 {print $4}')
+          echo "disk available: ${AVAIL:-?} GB"
+          if [ "${AVAIL:-999}" -lt 25 ]; then
+            echo "low disk; dropping thinlto-cache"
+            rm -rf out/*/thinlto-cache 2>/dev/null || true
+          fi
+          if [ "${AVAIL:-999}" -lt 12 ]; then
+            echo "very low disk; dropping ccache"
+            rm -rf "${HOME}/.ccache" 2>/dev/null || true
+          fi
+          find out -type f -newer out/.restore-watermark \
+            -not -path '*/thinlto-cache/*' \
+            -not -path '*/clang-crashreports/*' \
+            -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+            -not -name '*.build-id.stamp' \
+            -not -name '.restore-watermark' -print0 > snap-files
+          COUNT=$(tr -cd '\0' < snap-files | wc -c | tr -d ' ')
+          echo "snapshot 1: ${COUNT} files"
+          if [ "${COUNT}" -gt 0 ]; then
+            # tar can fail on a transient that vanished between the
+            # find and the tar (the dying build keeps deleting files
+            # for a while); retry with a fresh listing. On persistent
+            # failure leave the watermark alone so the next snapshot
+            # re-attempts these files.
+            OK=0
+            for ATTEMPT in 1 2 3; do
+              if tar --zstd --null --files-from snap-files \
+                   -cf "${GITHUB_WORKSPACE}/out-snap.tar.zst" 2>tar.err; then
+                OK=1
+                break
+              fi
+              echo "tar attempt ${ATTEMPT} failed:"
+              head -3 tar.err || true
+              find out -type f -newer out/.restore-watermark \
+                -not -path '*/thinlto-cache/*' \
+                -not -path '*/clang-crashreports/*' \
+                -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+                -not -name '*.build-id.stamp' \
+                -not -name '.restore-watermark' -print0 > snap-files
+              sleep 10
+            done
+            if [ "${OK}" = 1 ]; then
+              printf 'SNAP1=out-dir-%s-d%06d-p1\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+              touch out/.restore-watermark
+            fi
+          fi
+
+      - name: upload snapshot 1
+        if: always() && env.SNAP1 != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SNAP1 }}
+          path: out-snap.tar.zst
+          retention-days: 3
+          compression-level: 0 # already zstd-compressed
+
+      - name: build segment 2
+        if: always()
+        timeout-minutes: 25
+        run: |
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          set -o pipefail
+          ./scripts/fx build -j 2 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg2.log" || {
+            {
+              echo "## build segment 2 failed"
+              echo '```'
+              tail -n 60 "${RUNNER_TEMP:-/tmp}/seg2.log"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          }
+
+      - name: snapshot 2
+        if: always()
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          pkill -9 -f "third_party/ninja" 2>/dev/null || true
+          pkill -9 -f "third_party/clang" 2>/dev/null || true
+          sleep 5
+          # Reclaim regenerable caches when the disk gets tight (see
+          # snapshot 1 for the rationale).
+          AVAIL=$(df -g / | awk 'NR==2 {print $4}')
+          echo "disk available: ${AVAIL:-?} GB"
+          if [ "${AVAIL:-999}" -lt 25 ]; then
+            echo "low disk; dropping thinlto-cache"
+            rm -rf out/*/thinlto-cache 2>/dev/null || true
+          fi
+          if [ "${AVAIL:-999}" -lt 12 ]; then
+            echo "very low disk; dropping ccache"
+            rm -rf "${HOME}/.ccache" 2>/dev/null || true
+          fi
+          find out -type f -newer out/.restore-watermark \
+            -not -path '*/thinlto-cache/*' \
+            -not -path '*/clang-crashreports/*' \
+            -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+            -not -name '*.build-id.stamp' \
+            -not -name '.restore-watermark' -print0 > snap-files
+          COUNT=$(tr -cd '\0' < snap-files | wc -c | tr -d ' ')
+          echo "snapshot 2: ${COUNT} files"
+          if [ "${COUNT}" -gt 0 ]; then
+            OK=0
+            for ATTEMPT in 1 2 3; do
+              if tar --zstd --null --files-from snap-files \
+                   -cf "${GITHUB_WORKSPACE}/out-snap.tar.zst" 2>tar.err; then
+                OK=1
+                break
+              fi
+              echo "tar attempt ${ATTEMPT} failed:"
+              head -3 tar.err || true
+              find out -type f -newer out/.restore-watermark \
+                -not -path '*/thinlto-cache/*' \
+                -not -path '*/clang-crashreports/*' \
+                -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+                -not -name '*.build-id.stamp' \
+                -not -name '.restore-watermark' -print0 > snap-files
+              sleep 10
+            done
+            if [ "${OK}" = 1 ]; then
+              printf 'SNAP2=out-dir-%s-d%06d-p2\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+              touch out/.restore-watermark
+            fi
+          fi
+
+      - name: upload snapshot 2
+        if: always() && env.SNAP2 != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SNAP2 }}
+          path: out-snap.tar.zst
+          retention-days: 3
+          compression-level: 0 # already zstd-compressed
+
+      - name: build segment 3
+        if: always()
+        timeout-minutes: 25
+        run: |
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          set -o pipefail
+          ./scripts/fx build -j 2 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg3.log" || {
+            {
+              echo "## build segment 3 failed"
+              echo '```'
+              tail -n 60 "${RUNNER_TEMP:-/tmp}/seg3.log"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          }
+
+      - name: snapshot 3
+        if: always()
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          pkill -9 -f "third_party/ninja" 2>/dev/null || true
+          pkill -9 -f "third_party/clang" 2>/dev/null || true
+          sleep 5
+          # Reclaim regenerable caches when the disk gets tight (see
+          # snapshot 1 for the rationale).
+          AVAIL=$(df -g / | awk 'NR==2 {print $4}')
+          echo "disk available: ${AVAIL:-?} GB"
+          if [ "${AVAIL:-999}" -lt 25 ]; then
+            echo "low disk; dropping thinlto-cache"
+            rm -rf out/*/thinlto-cache 2>/dev/null || true
+          fi
+          if [ "${AVAIL:-999}" -lt 12 ]; then
+            echo "very low disk; dropping ccache"
+            rm -rf "${HOME}/.ccache" 2>/dev/null || true
+          fi
+          find out -type f -newer out/.restore-watermark \
+            -not -path '*/thinlto-cache/*' \
+            -not -path '*/clang-crashreports/*' \
+            -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+            -not -name '*.build-id.stamp' \
+            -not -name '.restore-watermark' -print0 > snap-files
+          COUNT=$(tr -cd '\0' < snap-files | wc -c | tr -d ' ')
+          echo "snapshot 3: ${COUNT} files"
+          if [ "${COUNT}" -gt 0 ]; then
+            OK=0
+            for ATTEMPT in 1 2 3; do
+              if tar --zstd --null --files-from snap-files \
+                   -cf "${GITHUB_WORKSPACE}/out-snap.tar.zst" 2>tar.err; then
+                OK=1
+                break
+              fi
+              echo "tar attempt ${ATTEMPT} failed:"
+              head -3 tar.err || true
+              find out -type f -newer out/.restore-watermark \
+                -not -path '*/thinlto-cache/*' \
+                -not -path '*/clang-crashreports/*' \
+                -not -name '*.log' -not -name '*.rsp' -not -name '*.d' -not -name '*.tmp' \
+                -not -name '*.build-id.stamp' \
+                -not -name '.restore-watermark' -print0 > snap-files
+              sleep 10
+            done
+            if [ "${OK}" = 1 ]; then
+              printf 'SNAP3=out-dir-%s-d%06d-p3\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+              touch out/.restore-watermark
+            fi
+          fi
+
+      - name: upload snapshot 3
+        if: always() && env.SNAP3 != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SNAP3 }}
+          path: out-snap.tar.zst
+          retention-days: 3
+          compression-level: 0 # already zstd-compressed
+
+      - name: build segment 4
+        if: always()
+        timeout-minutes: 25
+        run: |
+          cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+          set -o pipefail
+          ./scripts/fx build -j 2 2>&1 | tee "${RUNNER_TEMP:-/tmp}/seg4.log" || {
+            {
+              echo "## build segment 4 failed"
+              echo '```'
+              tail -n 60 "${RUNNER_TEMP:-/tmp}/seg4.log"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          }
+          ccache -s 2>/dev/null || true
+
+      # Bank this cycle's delta on every outcome (including the fx build
+      # step timeout): everything in out/ newer than the restore
+      # watermark - this cycle's new outputs plus the rewritten
+      # .ninja_log/.ninja_deps and gn build files. thinlto-cache is a
+      # compiler cache, not a ninja output (~10 GB of the endgame out/):
+      # no edge depends on it, so it is never banked. Neither are .rsp
+      # response files or depfiles: ninja deletes the former after each
+      # command and re-creates both before whichever edge needs them, and
+      # the dying build of a timed-out cycle keeps deleting them for a
+      # short while after the step ends - a file can vanish between the
+      # find and the tar, so the tar retries with a fresh listing until
+      # the wind-down is done.
+      - name: save build directory
+        if: always()
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [ -d "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}/out" ]; then
+            cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
+            # Quiesce build processes that outlived the timed-out step:
+            # the runner's step timeout does not reliably kill the
+            # fx -> ninja -> clang tree, and ninja keeps finishing work
+            # (creating files and renaming .tmp files) for minutes,
+            # racing the find/tar below. Partial outputs of killed
+            # commands have no .ninja_log entry, so the next cycle
+            # rebuilds them - killing here is safe.
+            pkill -9 -f "third_party/ninja" 2>/dev/null || true
+            pkill -9 -f "third_party/clang" 2>/dev/null || true
+            sleep 5
+            # Reclaim regenerable caches when the disk gets tight (see
+            # snapshot 1 for the rationale). The delta tar below also
+            # needs a few GB of staging room on the same volume.
+            AVAIL=$(df -g / | awk 'NR==2 {print $4}')
+            echo "disk available: ${AVAIL:-?} GB"
+            if [ "${AVAIL:-999}" -lt 25 ]; then
+              echo "low disk; dropping thinlto-cache"
+              rm -rf out/*/thinlto-cache 2>/dev/null || true
+            fi
+            if [ "${AVAIL:-999}" -lt 12 ]; then
+              echo "very low disk; dropping ccache"
+              rm -rf "${HOME}/.ccache" 2>/dev/null || true
+            fi
+            OK=0
+            for ATTEMPT in 1 2 3; do
+              find out -type f -newer out/.restore-watermark \
+                -not -path '*/thinlto-cache/*' \
+                -not -path '*/clang-crashreports/*' \
+                -not -name '*.log' \
+                -not -name '*.rsp' \
+                -not -name '*.d' \
+                -not -name '*.tmp' \
+                -not -name '*.build-id.stamp' \
+                -not -name '.restore-watermark' \
+                -print0 > delta-files
+              COUNT=$(tr -cd '\0' < delta-files | wc -c | tr -d ' ')
+              echo "delta: ${COUNT} files (attempt ${ATTEMPT})"
+              [ "${COUNT}" -gt 0 ] || { OK=1; break; }
+              if tar --zstd --null --files-from delta-files \
+                   -cf "${GITHUB_WORKSPACE}/out-delta.tar.zst" 2>tar.err; then
+                OK=1
+                break
+              fi
+              echo "tar failed on vanished transient files; retrying:"
+              head -3 tar.err || true
+              sleep 20
+            done
+            if [ "${OK}" = 1 ] && [ -f "${GITHUB_WORKSPACE}/out-delta.tar.zst" ]; then
+              du -sh "${GITHUB_WORKSPACE}/out-delta.tar.zst"
+              printf 'DELTA_ARTIFACT=out-dir-%s-d%06d-p4\n' "${BANK_KEY}" "${RUN_NUMBER}" >> "${GITHUB_ENV}"
+              printf 'BANKED_COUNT=%s\n' "${COUNT}" >> "${GITHUB_ENV}"
+            fi
+          fi
+
+      - name: upload build delta
+        if: always() && env.DELTA_ARTIFACT != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.DELTA_ARTIFACT }}
+          path: out-delta.tar.zst
+          retention-days: 3
+          compression-level: 0 # already zstd-compressed
+
+      # One-time chain migration: the restore step adopted a legacy full
+      # bank and kept its tar; publish it as this chain's d000000 base
+      # (under the adopted key) so later cycles never need the legacy
+      # fallback again.
+      - name: upload chain base (migration)
+        if: always() && env.MIGRATE_BASE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-dir-${{ env.BANK_KEY }}-d000000
+          path: out-dir.tar.zst
+          retention-days: 3
+          compression-level: 0 # already zstd-compressed
 
       - name: emulator boot smoke test
         if: matrix.platform == 'mac-arm64'
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
           scripts/ci/emulator-smoke.sh
+
+      # Self-perpetuate: when a dispatched cycle ends without green but
+      # banked real work, dispatch the next one from GitHub's side - the
+      # pipeline then needs no external machine online. Any banked
+      # snapshot counts as productive: with four-part banking the final
+      # delta is often tiny (a cycle that banked 2.8GB across p1-p3 but
+      # only ~100 files in p4 must still self-perpetuate - requiring
+      # BANKED_COUNT > 500 alone once stalled the pipeline for an hour).
+      # A cycle that banks nothing at all leaves the watchdog (and the
+      # external monitor) to decide.
+      - name: dispatch next cycle
+        if: failure() && github.event_name == 'workflow_dispatch' && (env.BANKED_COUNT > 500 || env.SNAP1 != '' || env.SNAP2 != '' || env.SNAP3 != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "banked work this cycle; dispatching the next one"
+          gh workflow run build.yml --repo "${GITHUB_REPOSITORY}" --ref "${{ github.ref_name }}" || true
+
+      # On green: rerun the newest pull_request run so the PR check
+      # restores the completed bank, builds nothing, and turns green.
+      - name: rerun PR check
+        if: success() && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR_RUN=$(gh run list --repo "${GITHUB_REPOSITORY}" --branch macos-aarch64-host --event pull_request --limit 1 --json databaseId -q '.[0].databaseId // empty')
+          if [ -n "$PR_RUN" ]; then
+            echo "build is green; rerunning PR run $PR_RUN"
+            gh run rerun "$PR_RUN" --repo "${GITHUB_REPOSITORY}"
+          fi
