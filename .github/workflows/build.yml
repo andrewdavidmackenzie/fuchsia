@@ -125,6 +125,28 @@ jobs:
           key: ccache-${{ matrix.platform }}-v1-${{ github.run_id }}
           restore-keys: ccache-${{ matrix.platform }}-v1-
 
+      # Rolling bazel disk cache for the Bazel-built host tools (issue
+      # #4, phase 2.2). Bazel's disk cache is content-addressed, so
+      # entries are safe to share across source revisions: a stale
+      # entry is a miss, never a wrong hit. The size cap plus bazel's
+      # background GC keep it within the repo's ~10 GB actions/cache
+      # budget alongside the prebuilts (~4-5 GB) and ccache (3 GB).
+      # The cache dir itself is configured for the build in the next
+      # step; the tree's bazel wrapper (build/bazel/wrapper.bazel.sh)
+      # turns it on from FUCHSIA_BAZEL_DISK_CACHE.
+      - name: cache bazel disk cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.fuchsia-bazel-disk-cache
+          key: bazel-disk-${{ matrix.platform }}-v1-${{ github.run_id }}
+          restore-keys: bazel-disk-${{ matrix.platform }}-v1-
+
+      - name: configure bazel disk cache
+        run: |
+          echo "FUCHSIA_BAZEL_DISK_CACHE=${HOME}/.fuchsia-bazel-disk-cache" >> "${GITHUB_ENV}"
+          echo "FUCHSIA_BAZEL_DISK_CACHE_SIZE=2G" >> "${GITHUB_ENV}"
+          mkdir -p "${HOME}/.fuchsia-bazel-disk-cache"
+
       # The default Linux runner disk is too small for a Fuchsia build
       # (prebuilts + out/ need ~50 GB); /mnt has the space.
       # Resume a previous attempt at this exact branch head (issue #4:
