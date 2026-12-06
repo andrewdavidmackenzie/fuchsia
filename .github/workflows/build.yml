@@ -113,39 +113,26 @@ jobs:
           key: prebuilts-${{ matrix.platform }}-${{ hashFiles('scripts/mac-arm64-prebuilts.ensure',
                                                'scripts/filter-prebuilts-ensure.py') }}
 
-      # Rolling ccache for C/C++ compiles (issue #4, phase 2a). The unique
-      # run-id key forces a fresh save each run; restore-keys reuse the
-      # most recent entry. NOTE: the build drops -Werror while use_ccache
-      # is set (build/config/BUILD.gn), so cached runs are less strict —
-      # flip this off for port-validation runs where warnings matter.
-      - name: cache ccache
-        uses: actions/cache@v4
-        with:
-          path: ~/.ccache
-          key: ccache-${{ matrix.platform }}-v1-${{ github.run_id }}
-          restore-keys: ccache-${{ matrix.platform }}-v1-
-
-      # Rolling bazel disk cache for the Bazel-built host tools (issue
-      # #4, phase 2.2). Bazel's disk cache is content-addressed, so
-      # entries are safe to share across source revisions: a stale
-      # entry is a miss, never a wrong hit. The size cap plus bazel's
-      # background GC keep it within the repo's ~10 GB actions/cache
-      # budget alongside the prebuilts (~4-5 GB) and ccache (3 GB).
-      # The cache dir itself is configured for the build in the next
-      # step; the tree's bazel wrapper (build/bazel/wrapper.bazel.sh)
-      # turns it on from FUCHSIA_BAZEL_DISK_CACHE.
-      - name: cache bazel disk cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.fuchsia-bazel-disk-cache
-          key: bazel-disk-${{ matrix.platform }}-v1-${{ github.run_id }}
-          restore-keys: bazel-disk-${{ matrix.platform }}-v1-
-
-      - name: configure bazel disk cache
+      # Submodule trees, keyed on the pinned gitlink SHAs (+.gitmodules
+      # hash): the source's submodule state is fully determined by
+      # these, so the cache is exact and bootstrap's reconciliation
+      # becomes a fast verify. The git fetch path it replaces died to
+      # runner disk I/O errors on five consecutive cycles (retry- and
+      # fsync-config-immune); pre-populating .git/modules and the
+      # working trees bypasses that failure surface entirely. A
+      # partial cache (saved after a failed fetch) self-heals: the
+      # next bootstrap reconciles only the missing pieces.
+      - name: compute submodule cache key
         run: |
-          echo "FUCHSIA_BAZEL_DISK_CACHE=${HOME}/.fuchsia-bazel-disk-cache" >> "${GITHUB_ENV}"
-          echo "FUCHSIA_BAZEL_DISK_CACHE_SIZE=2G" >> "${GITHUB_ENV}"
-          mkdir -p "${HOME}/.fuchsia-bazel-disk-cache"
+          KEY=$((git ls-tree HEAD third_party; git hash-object .gitmodules) | shasum -a 256 | cut -c1-16)
+          echo "SUBMODULE_KEY=${KEY}" >> "${GITHUB_ENV}"
+      - name: cache source submodules
+        uses: actions/cache@v4
+        with:
+          path: |
+            .git/modules
+            third_party
+          key: submodules-${{ matrix.platform }}-${{ env.SUBMODULE_KEY }}
 
       # The default Linux runner disk is too small for a Fuchsia build
       # (prebuilts + out/ need ~50 GB); /mnt has the space.
