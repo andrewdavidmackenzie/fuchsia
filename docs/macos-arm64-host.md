@@ -20,7 +20,7 @@ git submodule update --init --depth 1 --jobs 8
 scripts/bootstrap-macos-arm64.sh              # provisions prebuilts + build-info files
 
 export PATH=/opt/homebrew/bin:$PATH USE_BAZEL_VERSION=8.5.1
-fx set bringup.qemu-arm64
+fx set bringup.qemu-arm64 --ccache
 fx build
 
 fx emu --headless --console                   # boots via UEFI + HVF; serial on console
@@ -28,6 +28,24 @@ fx emu --headless --console                   # boots via UEFI + HVF; serial on 
 
 `fx emu stop` shuts the emulator down. A successful boot ends with
 `[driver_manager.cm] INFO: Bootup completed.` on the serial console.
+
+### Local build caching
+
+`--ccache` routes C/C++ compiles through [ccache](https://ccache.dev),
+which the bootstrap installs and configures (content-based compiler
+checking, since the prebuilt clang's mtime is not a reliable version
+signal; 10 GB cache). It can be added or removed by re-running
+`fx set` with/without the flag. Two caveats:
+
+* the build drops `-Werror` while ccache is enabled
+  (`build/config/BUILD.gn`), so cached builds are less strict — leave the
+  flag off when hunting for portability warnings;
+* set `CCACHE_BASEDIR` to the checkout root (and `CCACHE_NOHASHDIR=true`)
+  if you move build directories around, so absolute paths don't defeat
+  cache hits.
+
+Rust compiles are not cached locally — sccache is not wired into this
+tree (see issue #4).
 
 ## How the pieces fit
 

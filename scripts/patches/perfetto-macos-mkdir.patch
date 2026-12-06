@@ -1,0 +1,20 @@
+Fix narrowing conversion in Mkdir on macOS
+
+macOS' mode_t is 16-bit, so passing the uint32_t mode to mkdir() is a
+narrowing conversion that newer Xcode SDKs reject under
+-Werror,-Wimplicit-int-conversion. Add the explicit cast. Based on the
+same fix carried locally in the submodule (dc468fa1).
+index 79a98599..ad2069c2 100644
+--- a/src/base/file_utils.cc
++++ b/src/base/file_utils.cc
+@@ -362,7 +362,9 @@ bool Mkdir(const std::string& path, uint32_t mode) {
+   base::ignore_result(mode);
+   return _mkdir(path.c_str()) == 0;
+ #else
+-  return mkdir(path.c_str(), mode) == 0;
++  // On macOS, mode_t is 16-bit, so the uint32_t -> mode_t conversion
++  // is narrowing; use an explicit cast to avoid -Wimplicit-int-conversion.
++  return mkdir(path.c_str(), static_cast<mode_t>(mode)) == 0;
+ #endif
+ }
+ 

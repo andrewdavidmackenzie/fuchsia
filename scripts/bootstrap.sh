@@ -48,6 +48,13 @@ fi
 ENSURE_FILE="${FUCHSIA_DIR}/scripts/generated-prebuilts.ensure"
 log "Generating prebuilts ensure file for ${PLATFORM}..."
 "${FUCHSIA_DIR}/scripts/generate-prebuilts-ensure.py" --platform "${PLATFORM}" -o "${ENSURE_FILE}"
+if [ "${PREBUILTS_MINIMAL:-0}" = "1" ]; then
+  # CI profile: drop developer-only tools with no references in the build
+  # graph (see scripts/filter-prebuilts-ensure.py) to shrink the download.
+  "${FUCHSIA_DIR}/scripts/filter-prebuilts-ensure.py" \
+    "${ENSURE_FILE}" -o "${ENSURE_FILE}.min"
+  mv "${ENSURE_FILE}.min" "${ENSURE_FILE}"
+fi
 
 log "Ensuring prebuilts (this downloads several GB the first time)..."
 "${CIPD}" ensure -root "${FUCHSIA_DIR}" -ensure-file "${ENSURE_FILE}"
@@ -55,6 +62,28 @@ log "Ensuring prebuilts (this downloads several GB the first time)..."
 # 2. Git submodules.
 log "Updating submodules..."
 git submodule update --init --depth 1 --jobs 8
+
+# Apply local patches to submodules (idempotent: skipped when already
+# present, e.g. in trees that carry the change in a submodule fork).
+for patch in "${FUCHSIA_DIR}"/scripts/patches/*.patch; do
+  [ -e "$patch" ] || continue
+  case "$(basename "$patch")" in
+    perfetto-*) sub_dir="third_party/perfetto" ;;
+    *) log "ERROR: no submodule mapping for $(basename "$patch")"; exit 1 ;;
+  esac
+  if git -C "${FUCHSIA_DIR}/${sub_dir}" apply --check "$patch" 2>/dev/null; then
+    log "Applying $(basename "$patch") to ${sub_dir}..."
+    git -C "${FUCHSIA_DIR}/${sub_dir}" apply "$patch"
+  else
+    log "$(basename "$patch") already present; skipping."
+  fi
+done
+
+# Resolve case-insensitive filename collisions inside submodules (macOS;
+# the resolver is a no-op on case-sensitive filesystems).
+log "Resolving submodule filename case collisions..."
+python3 "${FUCHSIA_DIR}/scripts/fix-submodule-case-collisions.py" \
+  "${FUCHSIA_DIR}/third_party/android/platform/bionic"
 
 # 3. integration repository and jiri stubs. The revision matches the one
 #    scripts/bootstrap-macos-arm64.sh pins; update both together.
@@ -103,6 +132,23 @@ EOF
 # 4. Jiri-generated files (hooks that normally run after `jiri update`).
 log "Generating build-info files..."
 bash build/info/create_jiri_hook_files.sh
+
+# Jiri normally writes build/cipd.gni from the manifests' internal-package
+# `flag` attributes; a public checkout gets `internal_access = false`.
+cat > build/cipd.gni <<'EOF'
+# Copyright 2026 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# Jiri writes //.jiri_root/prebuilt.json to record whether internal packages
+# were fetched.
+if (path_exists("//.jiri_root/prebuilt.json")) {
+  _prebuilt_json = read_file("//.jiri_root/prebuilt.json", "json")
+  internal_access = _prebuilt_json.internal_access
+} else {
+  internal_access = false
+}
+EOF
 
 log "Extracting python wheels..."
 if ls prebuilt/third_party/pydantic-core-wheel/*.whl >/dev/null 2>&1; then
