@@ -297,7 +297,20 @@ jobs:
       - name: bootstrap
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          PREBUILTS_MINIMAL=1 scripts/bootstrap.sh
+          # The submodule fetch intermittently dies to runner disk
+          # hiccups (four consecutive cycles lost here to 'fatal:
+          # fsync error ... Input/output error' on .git/modules).
+          # bootstrap is idempotent - git submodule update and cipd
+          # ensure both reconcile - so retry on failure.
+          for ATTEMPT in 1 2 3; do
+            if PREBUILTS_MINIMAL=1 scripts/bootstrap.sh; then
+              exit 0
+            fi
+            echo "::warning::bootstrap attempt ${ATTEMPT} failed; retrying in 60s"
+            sleep 60
+          done
+          echo "::error::bootstrap failed after 3 attempts"
+          exit 1
 
       - name: fx set
         run: |
