@@ -297,12 +297,20 @@ jobs:
       - name: bootstrap
         run: |
           cd "${FUCHSIA_DIR:-${GITHUB_WORKSPACE}}"
-          # The submodule fetch intermittently dies to runner disk
-          # hiccups (four consecutive cycles lost here to 'fatal:
-          # fsync error ... Input/output error' on .git/modules).
-          # bootstrap is idempotent - git submodule update and cipd
-          # ensure both reconcile - so retry on failure.
+          # macOS fsync is F_FULLFSYNC (flushes disk buffers); under
+          # this job's ~100GB restore pressure the big submodule pack
+          # writes have died to 'fatal: fsync error ... Input/output
+          # error' on multiple runner instances. writeout-only avoids
+          # the fragile flush path; a torn pack just fails the fetch
+          # and the retry below re-fetches.
+          git config --global core.fsyncMethod writeout-only
+          # The submodule fetch can still fail transiently, and
+          # bootstrap is idempotent (git submodule update and cipd
+          # ensure both reconcile), so retry - clearing the temp file
+          # a failed attempt leaves behind (mktemp refuses to reuse
+          # it, which silently killed retries 2 and 3 before).
           for ATTEMPT in 1 2 3; do
+            rm -f /tmp/prebuilts.*.ensure 2>/dev/null || true
             if PREBUILTS_MINIMAL=1 scripts/bootstrap.sh; then
               exit 0
             fi
