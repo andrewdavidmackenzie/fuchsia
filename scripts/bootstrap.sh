@@ -48,6 +48,14 @@ fi
 ENSURE_FILE="${FUCHSIA_DIR}/scripts/generated-prebuilts.ensure"
 log "Generating prebuilts ensure file for ${PLATFORM}..."
 "${FUCHSIA_DIR}/scripts/generate-prebuilts-ensure.py" --platform "${PLATFORM}" -o "${ENSURE_FILE}"
+# A public fork cannot fetch fuchsia_internal/* (auth-only packages:
+# driver firmware, audio/camera configs, internal test data). Drop them
+# unless FUCHSIA_KEEP_INTERNAL=1 is set (logged-in internal builds).
+if [ "${FUCHSIA_KEEP_INTERNAL:-0}" != "1" ]; then
+  "${FUCHSIA_DIR}/scripts/filter-prebuilts-ensure.py" --drop-internal \
+    "${ENSURE_FILE}" -o "${ENSURE_FILE}.public"
+  mv "${ENSURE_FILE}.public" "${ENSURE_FILE}"
+fi
 if [ "${PREBUILTS_MINIMAL:-0}" = "1" ]; then
   # CI profile: drop developer-only tools with no references in the build
   # graph (see scripts/filter-prebuilts-ensure.py) to shrink the download.
