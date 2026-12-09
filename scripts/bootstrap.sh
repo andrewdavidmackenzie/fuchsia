@@ -59,7 +59,7 @@ fi
 if [ "${PREBUILTS_MINIMAL:-0}" = "1" ]; then
   # CI profile: drop developer-only tools with no references in the build
   # graph (see scripts/filter-prebuilts-ensure.py) to shrink the download.
-  "${FUCHSIA_DIR}/scripts/filter-prebuilts-ensure.py" \
+  "${FUCHSIA_DIR}/scripts/filter-prebuilts-ensure.py" --minimal \
     "${ENSURE_FILE}" -o "${ENSURE_FILE}.min"
   mv "${ENSURE_FILE}.min" "${ENSURE_FILE}"
 fi

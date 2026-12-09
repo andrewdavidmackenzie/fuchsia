@@ -50,13 +50,15 @@ MINIMAL_EXCLUSIONS = [
 # workspace's //:license target globs prebuilt/third_party/dtc/**.
 
 
-def filter_ensure(content: str, drop_internal: bool = False) -> str:
+def filter_ensure(
+    content: str, drop_internal: bool = False, minimal: bool = False
+) -> str:
     out = []
     dropping = False
     for line in content.splitlines():
         if line.startswith("@Subdir "):
             path = line[len("@Subdir ") :].strip()
-            dropping = any(
+            dropping = minimal and any(
                 path == excl or path.startswith(excl + "/")
                 for excl in MINIMAL_EXCLUSIONS
             )
@@ -85,10 +87,17 @@ def main() -> int:
         action="store_true",
         help="drop fuchsia_internal/* packages (auth-only; public checkouts)",
     )
+    parser.add_argument(
+        "--minimal",
+        action="store_true",
+        help="drop developer-only tools too (the PREBUILTS_MINIMAL profile)",
+    )
     args = parser.parse_args()
 
     content = open(args.input).read()
-    filtered = filter_ensure(content, drop_internal=args.drop_internal)
+    filtered = filter_ensure(
+        content, drop_internal=args.drop_internal, minimal=args.minimal
+    )
     if args.output:
         open(args.output, "w").write(filtered)
         print(f"wrote {args.output}", file=sys.stderr)
