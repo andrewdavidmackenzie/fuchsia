@@ -221,11 +221,11 @@ impl TerminalScene {
             let event = input::pointer::Event::new_from_contact(contact);
             match event.phase {
                 input::pointer::Phase::Down(point) => {
-                    self.active_pointer_id = Some(event.pointer_id.clone());
+                    self.active_pointer_id = Some(event.pointer_id);
                     self.start_pointer_location = point.to_f32();
                 }
                 input::pointer::Phase::Moved(location) => {
-                    if Some(event.pointer_id.clone()) == self.active_pointer_id {
+                    if Some(event.pointer_id) == self.active_pointer_id {
                         let location_offset = location.to_f32() - self.start_pointer_location;
                         fn div_and_trunc(value: f32, divisor: f32) -> isize {
                             (value / divisor).trunc() as isize
@@ -243,7 +243,7 @@ impl TerminalScene {
                 input::pointer::Phase::Up
                 | input::pointer::Phase::Remove
                 | input::pointer::Phase::Cancel => {
-                    if Some(event.pointer_id.clone()) == self.active_pointer_id {
+                    if Some(event.pointer_id) == self.active_pointer_id {
                         self.active_pointer_id = None;
                     }
                 }
