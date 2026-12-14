@@ -150,7 +150,11 @@ impl
 
         builder.set_config_capability(
             "fuchsia.driver.index.StopOnIdleTimeoutMillis",
-            Config::new(ConfigValueType::Int64, 10000.into()),
+            // zCore's cold base-driver resolution takes ~11 s, longer than
+            // the upstream 10 s idle stop, so `network-device` was never
+            // indexed (netstack stayed on loopback). A negative value means
+            // no idle stop; the index stays alive for hotplug (~5 MB).
+            Config::new(ConfigValueType::Int64, (-1).into()),
         )?;
 
         builder.set_config_capability(
