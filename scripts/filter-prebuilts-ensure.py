@@ -50,13 +50,15 @@ MINIMAL_EXCLUSIONS = [
 # workspace's //:license target globs prebuilt/third_party/dtc/**.
 
 
-def filter_ensure(content: str) -> str:
+def filter_ensure(
+    content: str, drop_internal: bool = False, minimal: bool = False
+) -> str:
     out = []
     dropping = False
     for line in content.splitlines():
         if line.startswith("@Subdir "):
             path = line[len("@Subdir ") :].strip()
-            dropping = any(
+            dropping = minimal and any(
                 path == excl or path.startswith(excl + "/")
                 for excl in MINIMAL_EXCLUSIONS
             )
@@ -67,6 +69,11 @@ def filter_ensure(content: str) -> str:
             # ($VerifiedPlatform) are never inside a block.
             if line.strip() and not line.startswith("#"):
                 continue
+        elif drop_internal and line.startswith("fuchsia_internal/"):
+            # Auth-only package (driver firmware, internal test data). A
+            # public checkout cannot fetch these; the products they serve
+            # are not built from a bare clone.
+            continue
         out.append(line)
     return "\n".join(out) + "\n"
 
@@ -75,10 +82,22 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", help="ensure file to filter")
     parser.add_argument("-o", "--output", help="write to this file")
+    parser.add_argument(
+        "--drop-internal",
+        action="store_true",
+        help="drop fuchsia_internal/* packages (auth-only; public checkouts)",
+    )
+    parser.add_argument(
+        "--minimal",
+        action="store_true",
+        help="drop developer-only tools too (the PREBUILTS_MINIMAL profile)",
+    )
     args = parser.parse_args()
 
     content = open(args.input).read()
-    filtered = filter_ensure(content)
+    filtered = filter_ensure(
+        content, drop_internal=args.drop_internal, minimal=args.minimal
+    )
     if args.output:
         open(args.output, "w").write(filtered)
         print(f"wrote {args.output}", file=sys.stderr)

@@ -32,11 +32,22 @@ from pathlib import Path
 
 FUCHSIA_DIR = Path(__file__).resolve().parent.parent
 
-# jiri platform spelling -> Fuchsia/CIPD host platform spelling.
+# jiri platform spelling -> in-tree (install-path) host platform spelling.
+# NOTE: this is NOT the CIPD spelling: CIPD uses <os>-<arch> with
+# amd64/arm64 (linux-amd64, mac-amd64), while the tree's prebuilt install
+# directories use linux-x64 / mac-x64. FUCHSIA_TO_CIPD maps between them.
 JIRI_TO_FUCHSIA = {
     "linux-amd64": "linux-x64",
     "linux-arm64": "linux-arm64",
     "mac-amd64": "mac-x64",
+    "mac-arm64": "mac-arm64",
+}
+
+# In-tree (install-path) spelling -> CIPD package-name spelling.
+FUCHSIA_TO_CIPD = {
+    "linux-x64": "linux-amd64",
+    "linux-arm64": "linux-arm64",
+    "mac-x64": "mac-amd64",
     "mac-arm64": "mac-arm64",
 }
 
@@ -107,6 +118,7 @@ def render(platform: str, include_all: bool = False) -> str:
             + ", ".join(sorted(JIRI_TO_FUCHSIA.values()))
         )
     jiri_platform = {v: k for k, v in JIRI_TO_FUCHSIA.items()}[platform]
+    cipd_platform = FUCHSIA_TO_CIPD[platform]
 
     entries = []
     for (name, _), entry in collect_packages().items():
@@ -121,16 +133,17 @@ def render(platform: str, include_all: bool = False) -> str:
         force = platform == "mac-arm64" and name in MAC_CROSS_COMPILE_EXTRAS
         if not force and entry["platforms"] and jiri_platform not in entry["platforms"]:
             continue
-        # Normalize package names and install paths to Fuchsia host-platform
-        # spelling ($platform and jiri's {{.OS}}-{{.Arch}} alike).
-        pkg_name = name.replace("${platform}", platform)
+        # Package names use the CIPD spelling; install paths use the
+        # in-tree spelling. Both placeholders can appear in either.
+        pkg_name = name.replace("${platform}", cipd_platform)
+        pkg_name = pkg_name.replace("{{.OS}}-{{.Arch}}", cipd_platform)
         install_path = entry["path"].replace("${platform}", platform)
         install_path = install_path.replace("{{.OS}}-{{.Arch}}", platform)
         if not install_path:
             install_path = "."
         entries.append((install_path, pkg_name, entry["version"]))
 
-    lines = [f"$VerifiedPlatform {platform}", ""]
+    lines = [f"$VerifiedPlatform {cipd_platform}", ""]
     last_path = None
     for install_path, pkg_name, version in sorted(set(entries)):
         if install_path != last_path:
