@@ -3,6 +3,8 @@
 # found in the LICENSE file.
 
 import("//build/components.gni")
+import("//build/components/fuchsia_package_archive.gni")
+import("//build/bazel/bazel_inputs.gni")
 import("//build/rust/rustc_binary.gni")
 
 rustc_binary("ptysvc") {
@@ -50,6 +52,18 @@ fuchsia_component("component") {
 fuchsia_package("package") {
   package_name = "ptysvc"
   deps = [ ":component" ]
+}
+
+# Also available as a *package* to Bazel-assembled products: a session
+# component cannot resolve fuchsia-boot:// URLs, so a session-scoped PTY
+# provider (e.g. products/terminal/terminal_session) needs a package copy.
+# Same shape as products/workbench/workbench_session.
+fuchsia_package_archive("ptysvc_archive") {
+  package = ":package"
+}
+
+bazel_input_file("ptysvc_bazel_inputs") {
+  generator = ":ptysvc_archive"
 }
 
 fuchsia_unittest_package("ptysvc-test") {

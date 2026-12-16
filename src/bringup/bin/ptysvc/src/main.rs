@@ -19,9 +19,12 @@ use ptysvc::{Pty, run_server};
 
 #[fuchsia::main(logging = false)]
 async fn main() -> Result<(), Error> {
+    // This service is also packaged so that a *session* can run an instance of
+    // it for its elements (e.g. products/terminal/terminal_session); the boot
+    // log only exists in the boot realm, so its absence is not fatal here and
+    // only means that this instance has no log sink.
     if let Err(e) = stdout_to_debuglog::init().await {
-        eprintln!("ptysvc: failed to init stdout to debuglog: {:?}", e);
-        return Err(e);
+        eprintln!("ptysvc: no debug log available (not in the boot realm?): {:?}", e);
     }
 
     let mut fs = ServiceFs::new_local();
