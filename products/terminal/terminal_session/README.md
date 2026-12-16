@@ -90,7 +90,7 @@ supported_input_devices = ConsumerControls, Keyboard, Mouse, Touch
 and `carnelian`'s key path feeds the PTY, so `echo hello` typed into the window runs in the shell.
 
 Input can be scripted without a human at the window: QEMU's HMP monitor socket
-(`~/.config/opencode/Fuchsia/ffx/emu/instances/<name>/monitor`) accepts `sendkey`, and
+(`~/.config/Fuchsia/ffx/emu/instances/<name>/monitor`, or wherever `ffx emu` put the instance) accepts `sendkey`, and
 `ffx target screenshot` (or QMP `screendump`) reads the guest framebuffer back.
 
 ## Notes / known gaps
