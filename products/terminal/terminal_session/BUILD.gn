@@ -1,0 +1,53 @@
+# Copyright 2026 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/bazel/bazel_inputs.gni")
+import("//build/components.gni")
+import("//build/components/fuchsia_package_archive.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("bin") {
+  output_name = "terminal_session"
+  edition = "2024"
+  source_root = "src/main.rs"
+  sources = [ "src/main.rs" ]
+
+  deps = [
+    "//sdk/fidl/fuchsia.element:fuchsia.element_rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:tracing",
+  ]
+}
+
+fuchsia_component_manifest("terminal_session_manifest") {
+  manifest = "meta/terminal_session.cml"
+  component_name = "terminal_session"
+}
+
+fuchsia_component("terminal_session_component") {
+  cm_label = ":terminal_session_manifest"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("terminal_session") {
+  package_name = "terminal_session"
+  # The session's own children; shipping them as subpackages keeps this one
+  # cache package self-contained (same pattern as products/workbench).
+  subpackages = [
+    "//src/session/bin/element_manager",
+    "//src/ui/bin/tiling_wm",
+  ]
+  deps = [ ":terminal_session_component" ]
+}
+
+# Make `terminal_session` available to products assembled with Bazel.
+fuchsia_package_archive("terminal_session_archive") {
+  package = ":terminal_session"
+}
+
+bazel_input_file("terminal_session_bazel_inputs") {
+  generator = ":terminal_session_archive"
+}

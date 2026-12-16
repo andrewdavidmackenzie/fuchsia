@@ -50,8 +50,37 @@ _PRODUCT_CONFIG_BASE_JSON = {
                 },
             },
         },
+        # NOTE: the bochs framebuffer driver is deliberately NOT disabled:
+        # skipping it makes the display coordinator rebind the virtio-gpu
+        # driver, and on Zircon that teardown trips the kernel's BTI
+        # quarantine assertion ("DRIVER OOPS … BTI … leaked 2 pages").
+        # The bochs framebuffer is enough to validate the session UI.
+        "diagnostics": {
+            # zCore D3: the graphics and session subtrees log to archivist
+            # only; forward them to the serial port so a headless zCore
+            # boot shows why a view doesn't appear.
+            "additional_serial_log_components": [
+                "/core/ui/**",
+                # The session manager is the eager child `session-manager`
+                # (hyphen); its session and the session's elements are
+                # nested below it.
+                "/core/session-manager",
+                "/core/session-manager/**",
+            ],
+        },
         "fonts": {
             "font_collection": "open-fonts-collection",
+        },
+        "graphics": {
+            # zCore D3: virtcon is itself a Scenic client, so on a single-
+            # display device it takes the scene root and the session's
+            # present_root_view never gets a layout.  The terminal
+            # product's UI is the session; keep the console off the
+            # display (kernel/component logs still go to the serial port
+            # and the debuglog ring).
+            "virtual_console": {
+                "enable": False,
+            },
         },
         "media": {
             "audio": {
@@ -62,16 +91,28 @@ _PRODUCT_CONFIG_BASE_JSON = {
         },
         "session": {
             "enabled": True,
-            # Avoid impacting existing terminal users like chromium tests.
-            "autolaunch": False,
+            # zCore D3: autolaunch so the tiles session and the terminal
+            # app render without a client (there is no session CLI in the
+            # image to request it), and ship the element manager that
+            # tiles-session proposes its main element to.
+            "autolaunch": True,
         },
         "storage": {
             "mutable_storage_garbage_collection": True,
         },
         "ui": {
             "enabled": True,
+            # The product's UI *is* a terminal, so the session's scene manager
+            # must install keyboard input handlers; without KEYBOARD the
+            # input pipeline discovers the keyboard device but marks it
+            # "Unsupported device type" and `fuchsia.ui.input3.Keyboard`
+            # listeners (carnelian's key path) never receive an event.
+            # MOUSE keeps the pointer a pointer instead of another
+            # unsupported device.
             "supported_input_devices": [
                 INPUT_DEVICE_TYPE.BUTTON,
+                INPUT_DEVICE_TYPE.KEYBOARD,
+                INPUT_DEVICE_TYPE.MOUSE,
                 INPUT_DEVICE_TYPE.TOUCHSCREEN,
             ],
             "with_synthetic_device_support": True,
@@ -82,7 +123,12 @@ _PRODUCT_CONFIG_BASE_JSON = {
             "name": "terminal",
         },
         "session": {
-            "url": "fuchsia-pkg://fuchsia.com/tiles-session#meta/tiles-session.cm",
+            # Product-owned session: element_manager + tiling_wm, plus a tiny
+            # launcher that proposes the terminal app. Owning it (instead of
+            # using the shared tiles-session) keeps product-specific wiring
+            # here and avoids patching shared components. See
+            # products/terminal/terminal_session/README.md.
+            "url": "fuchsia-pkg://fuchsia.com/terminal_session#meta/terminal_session.cm",
         },
     },
 }
@@ -93,7 +139,10 @@ _PRODUCT_BASE_PACKAGES = [
 
 _PRODUCT_CACHE_PACKAGES = [
     "//src/ui/bin/terminal",
-    "//src/ui/bin/tiles-session",
+    "//products/terminal/terminal_session",
+    # Session-scoped PTY provider (see terminal_session/README.md); a session
+    # cannot resolve the bootfs copy.
+    "//src/bringup/bin/ptysvc",
     # Used to mock out display hardware in UI integration tests.
     "//src/graphics/display/testing/fake-display-stack-host",
     # Add validator package for use in tests.

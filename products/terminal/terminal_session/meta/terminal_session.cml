@@ -1,0 +1,220 @@
+// Copyright 2023 The Fuchsia Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+{
+    include: [
+        "//sdk/lib/inspect/client.shard.cml",
+        "inspect/offer.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    // Product-owned session for the zCore `terminal` product.
+    //
+    // Why this exists (instead of using the stock `tiles-session`):
+    //  * the product has no element CLI, so *something* must propose the
+    //    session's main element at startup (this component does, see
+    //    src/main.rs);
+    //  * the `elements` collection is declared here, so this product can
+    //    offer what its element needs (`bin`/`boot-bin` for a shell) without
+    //    patching the shared component manifests;
+    //  * `tiling_wm` is the GraphicalPresenter for the elements, which is
+    //    the same presenter path the virtual console uses successfully.
+    program: {
+        runner: "elf",
+        binary: "bin/terminal_session",
+    },
+    use: [
+        {
+            protocol: [ "fuchsia.element.Manager" ],
+            from: "#element_manager",
+        },
+    ],
+    children: [
+        {
+            name: "element_manager",
+            url: "element_manager#meta/element_manager.cm",
+            startup: "eager",
+        },
+        {
+            // A session-scoped PTY provider. The bootstrap ptysvc cannot be
+            // reached from a session (fuchsia-boot:// is unresolvable there),
+            // so this is the package copy.
+            name: "ptysvc",
+            url: "fuchsia-pkg://fuchsia.com/ptysvc#meta/ptysvc.cm",
+        },
+        {
+            name: "tiling_wm",
+            url: "tiling_wm#meta/tiling_wm.cm",
+            startup: "eager",
+        },
+    ],
+    collections: [
+        {
+            name: "elements",
+            durability: "transient",
+            persistent_storage: true,
+        },
+    ],
+    offer: [
+        // Dependencies for elements
+        {
+            protocol: [ "fuchsia.element.GraphicalPresenter" ],
+            from: "#tiling_wm",
+            to: [ "#elements" ],
+        },
+        {
+            protocol: [
+                "fuchsia.accessibility.semantics.SemanticsManager",
+                "fuchsia.diagnostics.ArchiveAccessor",
+                "fuchsia.fonts.Provider",
+                "fuchsia.intl.PropertyProvider",
+                "fuchsia.media.Audio",
+                // The element spawns its shell with fdio_spawn_etc, which
+                // launches through fuchsia.process.Launcher.
+                "fuchsia.process.Launcher",
+                "fuchsia.process.Resolver",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.composition.FlatlandFactory",
+                "fuchsia.ui.composition.internal.ScreenCapture",
+                "fuchsia.ui.composition.ScreenCapture",
+                "fuchsia.ui.display.singleton.Info",
+                "fuchsia.ui.input.ImeService",
+                "fuchsia.ui.input3.Keyboard",
+                "fuchsia.vulkan.loader.Loader",
+            ],
+            from: "parent",
+            to: "#elements",
+        },
+        {
+            // The element (the terminal app) spawns its shell from these.
+            directory: [
+                "bin",
+                "boot-bin",
+            ],
+            from: "parent",
+            to: [ "#elements" ],
+        },
+        {
+            // TODO(https://fxbug.dev/406844662) - remove this when SDK shard is updated
+            protocol: [ "fuchsia.logger.LogSink" ],
+            from: "parent/diagnostics",
+            to: "#elements",
+        },
+        {
+            storage: "data",
+            from: "parent",
+            to: [
+                "#element_manager",
+                "#elements",
+            ],
+        },
+        {
+            protocol: [
+                "fuchsia.audio.device.ControlCreator",
+                "fuchsia.audio.device.Provider",
+                "fuchsia.audio.device.Registry",
+                "fuchsia.net.interfaces.State",
+                "fuchsia.net.routes.StateV4",
+                "fuchsia.net.routes.StateV6",
+                "fuchsia.net.stack.Stack",
+                "fuchsia.paver.Paver",
+                "fuchsia.power.battery.BatteryManager",
+                "fuchsia.update.CommitStatusProvider",
+                "fuchsia.update.installer.Installer",
+                "fuchsia.wlan.wlanix.Wlanix",
+            ],
+            from: "parent",
+            to: "#elements",
+            availability: "same_as_target",
+        },
+        {
+            // TODO(https://fxbug.dev/324273348): Remove this capability once the clients have
+            // been migrated to services. The service capability has been added below.
+            directory: "dev-bt-hci",
+            from: "parent",
+            to: "#elements",
+            availability: "same_as_target",
+        },
+        {
+            // This service replaces the directory capability above.
+            service: "fuchsia.hardware.bluetooth.Service",
+            from: "parent",
+            to: "#elements",
+            availability: "same_as_target",
+        },
+
+        // Dependencies for element_manager
+        {
+            protocol: [ "fuchsia.element.GraphicalPresenter" ],
+            from: "#tiling_wm",
+            to: [ "#element_manager" ],
+        },
+        {
+            event_stream: [ "stopped" ],
+            from: "parent",
+            to: "#element_manager",
+        },
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+            to: "#element_manager",
+        },
+
+        // The element (the terminal app) gets its PTYs from the session's
+        // own provider, which is what lets it spawn a shell.
+        {
+            protocol: [ "fuchsia.hardware.pty.Device" ],
+            from: "#ptysvc",
+            to: [ "#elements" ],
+        },
+        {
+            protocol: [ "fuchsia.boot.WriteOnlyLog" ],
+            from: "parent",
+            to: "#ptysvc",
+            availability: "optional",
+        },
+
+        // Dependencies for tiling_wm.
+        //
+        // `fuchsia.session.scene.Manager` is offered to the session by
+        // session-manager with a *dynamic* availability (`same_as_target`: the
+        // UI realm may be absent). A pass-through offer has to preserve that,
+        // so this uses `availability: "same_as_target"` too; a static
+        // `required` offer is rejected by CML validation.
+        {
+            protocol: [ "fuchsia.session.scene.Manager" ],
+            from: "parent",
+            to: "#tiling_wm",
+            availability: "same_as_target",
+        },
+        {
+            protocol: [
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.composition.FlatlandFactory",
+            ],
+            from: "parent",
+            to: "#tiling_wm",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.component.Binder",
+            from: "framework",
+        },
+        {
+            protocol: [ "fuchsia.element.GraphicalPresenter" ],
+            from: "#tiling_wm",
+        },
+        {
+            protocol: [ "fuchsia.element.Manager" ],
+            from: "#element_manager",
+        },
+        {
+            protocol: [ "fuchsia.session.window.Manager" ],
+            from: "#tiling_wm",
+        },
+    ],
+}
