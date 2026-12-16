@@ -316,6 +316,8 @@ void Engine::SkipRender(scheduling::FramePresentedCallback callback, bool rotate
 
 void Engine::AddDisplay(display::Display& display) {
   utils::CheckIsOnMainThread();
+  // zCore #1062 diag
+  FX_LOGS(INFO) << "zcore-diag: Engine::AddDisplay id=" << display.display_id().value();
 
   auto [it, inserted] = seen_display_ids_.emplace(display.display_id(), false);
   if (!inserted) {

@@ -140,7 +140,15 @@ void DisplayManager::OnDisplaysChanged(fidl::VectorView<WireDisplayInfo> added,
       default_display_ = std::make_unique<Display>(
           display_info.id, mode, display_info.horizontal_size_mm, display_info.vertical_size_mm,
           display_info.max_layer_count, std::move(pixel_formats));
+      // zCore #1062 diag: the display-add chain goes silent between
+      // SetDisplayMode and DisplayCompositor::AddDisplay. Log each step.
+      FX_LOGS(INFO) << "zcore-diag: DisplayManager creating Display "
+                    << display_info.id.value << " " << mode.active_area.width << "x"
+                    << mode.active_area.height;
       OnClientOwnershipChange(owns_display_coordinator_);
+      FX_LOGS(INFO) << "zcore-diag: DisplayManager firing callbacks: available_cb="
+                    << (display_available_cb_ ? "set" : "null")
+                    << " added_cb=" << (display_added_cb_ ? "set" : "null");
 
       if (display_available_cb_) {
         display_available_cb_();
@@ -193,6 +201,10 @@ void DisplayManager::OnVsync(WireDisplayId display_id, zx::time_monotonic timest
                          << "  cookie=" << cookie.value;
     [[maybe_unused]] fidl::OneWayStatus acknowledge_vsync_result =
         coordinator_proxy_->raw()->AcknowledgeVsync(cookie.value);
+    // zcore-diag #1062: an ack fires at most once per ~60 vsyncs (the
+    // coordinator attaches cookies at its request-ack watermark) —
+    // each one proves the whole OnVsync dispatch chain ran.
+    FX_LOGS(INFO) << "zcore-diag: DisplayManager acked vsync cookie=" << cookie.value;
   } else {
     FLATLAND_VERBOSE_LOG << "DisplayManager::OnVsync(): received vsync display_id="
                          << display_id.value << "  timestamp=" << timestamp.get()

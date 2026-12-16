@@ -37,6 +37,18 @@ impl
         // TODO(https://fxbug.dev/42052994): Remove this once DFv2 is enabled by default and there
         // exists only one da7219 driver.
         disabled_drivers.push("fuchsia-boot:///#meta/da7219.cm".to_string());
+        // zCore D3 (#1062): the bochs framebuffer driver generates no
+        // vsync, and scenic presents on vsync only — with bochs bound,
+        // the display coordinator attaches scenic to the vsync-less
+        // engine and the session presents two software-scheduled
+        // frames before going silent. virtio-gpu-display self-times
+        // its vsync, so leaving it the only display engine opens the
+        // D3 gate. Hardcoded alongside da7219 because the product
+        // config's disabled_drivers entry did not reach the assembled
+        // driver-index package (identical meta.far merkle before and
+        // after).
+        disabled_drivers
+            .push("fuchsia-boot:///framebuffer-bochs-display#meta/framebuffer-bochs-display.cm".to_string());
 
         if development_support.heapdump.driver_framework {
             context.ensure_build_type_and_feature_set_level(

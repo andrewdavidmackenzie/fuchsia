@@ -34,6 +34,22 @@ case "$(uname -m)" in
   *) log "ERROR: unsupported machine $(uname -m)"; exit 1 ;;
 esac
 
+# ccache is optional (a local build cache); configure safe defaults for the
+# prebuilt toolchain when it is present. Installing it needs root on Linux:
+#   sudo dnf install ccache   # Fedora
+#   sudo apt install ccache   # Debian/Ubuntu
+if command -v ccache >/dev/null 2>&1; then
+  # The prebuilt clang's mtime is not a reliable version signal; hash the
+  # compiler binary instead so cache entries are never reused across
+  # toolchain updates.
+  ccache --set-config compiler_check=content >/dev/null 2>&1 || true
+  ccache --set-config max_size=20G >/dev/null 2>&1 || true
+else
+  log "NOTE: ccache not installed; C/C++ builds will not be cached."
+  log "      sudo dnf install ccache (or apt install ccache), then"
+  log "      'fx set <product>.<board> --ccache' to enable the build cache."
+fi
+
 # 1. Prebuilts: generate the complete desired state from the manifests and
 #    install it with CIPD. Always run `cipd ensure` with the full file,
 #    never a subset, or other packages will be cleaned up.
@@ -167,5 +183,5 @@ if ls prebuilt/third_party/protobuf-py3-wheel/*.whl >/dev/null 2>&1; then
 fi
 
 log "Done. Next:"
-log "  fx set bringup.qemu-arm64"
+log "  fx set bringup.qemu-arm64 --ccache"
 log "  fx build"

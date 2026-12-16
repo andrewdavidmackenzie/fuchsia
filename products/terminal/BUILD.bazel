@@ -50,11 +50,23 @@ _PRODUCT_CONFIG_BASE_JSON = {
                 },
             },
         },
-        # NOTE: the bochs framebuffer driver is deliberately NOT disabled:
-        # skipping it makes the display coordinator rebind the virtio-gpu
-        # driver, and on Zircon that teardown trips the kernel's BTI
-        # quarantine assertion ("DRIVER OOPS … BTI … leaked 2 pages").
-        # The bochs framebuffer is enough to validate the session UI.
+        # zCore D3 (#1062): the bochs framebuffer driver has no vsync
+        # generation, and scenic presents on vsync only — with bochs
+        # bound, the display coordinator attaches scenic to the
+        # vsync-less engine and the session presents exactly two
+        # software-scheduled frames before going silent forever.
+        # Disabling it leaves virtio-gpu-display (whose driver
+        # self-generates vsync on a timer) as the only display engine.
+        # An earlier attempt kept bochs enabled because the
+        # coordinator's rebind teardown tripped a BTI quarantine
+        # assertion ("DRIVER OOPS ... BTI ... leaked 2 pages"); that
+        # path now needs to work, and the failure gets root-caused in
+        # zCore's zx_bti/zx_pmt implementation if it reproduces.
+        "driver_framework": {
+            "disabled_drivers": [
+                "fuchsia-boot:///framebuffer-bochs-display#meta/framebuffer-bochs-display.cm",
+            ],
+        },
         "diagnostics": {
             # zCore D3: the graphics and session subtrees log to archivist
             # only; forward them to the serial port so a headless zCore

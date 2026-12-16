@@ -13,7 +13,7 @@
 
 namespace {
 
-static const uint64_t kNumDebugFrames = 3;
+static const uint64_t kNumDebugFrames = 30;
 
 template <class T>
 static void RemoveSessionIdFromMap(scheduling::SessionId session_id,

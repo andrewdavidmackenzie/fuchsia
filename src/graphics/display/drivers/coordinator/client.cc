@@ -747,6 +747,8 @@ void Client::DiscardConfig(DiscardConfigCompleter::Sync& completer) { DiscardCon
 
 void Client::CommitConfig(CommitConfigRequestView request, CommitConfigCompleter::Sync& completer) {
   TRACE_DURATION("gfx", "Display::Client::CommitConfig");
+  // zCore #1062 diag: was a config ever committed?
+  fdf::info("zcore-diag: coordinator CommitConfig entry");
 
   if (!request->has_stamp()) {
     fdf::error("CommitConfig called without a config stamp");
@@ -1183,6 +1185,18 @@ void Client::SubmitConfig() {
     }
   }
 
+  // zCore #1062 diag: why is SubmitConfig gated?
+  {
+    static std::atomic<int> zcore_submit_count{0};
+    int n = zcore_submit_count.fetch_add(1) + 1;
+    if (config_missing_image) {
+      fdf::info("zcore-diag: SubmitConfig SKIPPED #{}: config_missing_image", n);
+    } else if (!is_owner_) {
+      fdf::info("zcore-diag: SubmitConfig SKIPPED #{}: not owner", n);
+    } else {
+      fdf::info("zcore-diag: SubmitConfig PROCEEDING #{}", n);
+    }
+  }
   if (!config_missing_image && is_owner_) {
     for (DisplayConfig& display_config : display_configs_) {
       controller_.SubmitConfig(display_config, displayed_config_stamp, id_);

@@ -149,6 +149,8 @@ void BufferCollection::V2::Sync(SyncCompleter::Sync& completer) {
 
 template <typename Completer>
 bool BufferCollection::CommonSetConstraintsStage1(Completer& completer) {
+  // zCore #1062 diag: log when any participant sets constraints
+  FX_LOGS(INFO) << "zcore-diag: sysmem SetConstraints from buffer collection";
   if (is_set_constraints_seen_) {
     FailSync(FROM_HERE, completer, Error::kProtocolDeviation,
              "2nd SetConstraints() causes failure.");
@@ -859,6 +861,10 @@ void BufferCollection::MaybeCompleteWaitForBuffersAllocated() {
     // Everything is ok so far, but allocation isn't done yet.
     return;
   }
+  // zCore #1062 diag: are there pending waiters to complete?
+  FX_LOGS(INFO) << "zcore-diag: MaybeCompleteWaitForBuffersAllocated: "
+                << "v1_pending=" << pending_wait_for_buffers_allocated_v1_.size()
+                << " v2_pending=" << pending_wait_for_buffers_allocated_v2_.size();
   while (!pending_wait_for_buffers_allocated_v1_.empty()) {
     auto [async_id, txn] = std::move(pending_wait_for_buffers_allocated_v1_.front());
     pending_wait_for_buffers_allocated_v1_.pop_front();
@@ -898,6 +904,8 @@ void BufferCollection::MaybeCompleteWaitForBuffersAllocated() {
   while (!pending_wait_for_buffers_allocated_v2_.empty()) {
     auto [async_id, txn] = std::move(pending_wait_for_buffers_allocated_v2_.front());
     pending_wait_for_buffers_allocated_v2_.pop_front();
+    // zCore #1062 diag: V2 waiter popped, attempting clone + reply
+    FX_LOGS(INFO) << "zcore-diag: V2 waiter popped, cloning result...";
 
     fuchsia_sysmem2::BufferCollectionInfo v2;
     if (!logical_allocation_result_->maybe_error.has_value()) {
@@ -905,9 +913,11 @@ void BufferCollection::MaybeCompleteWaitForBuffersAllocated() {
       auto v2_result = CloneResultForSendingV2(*logical_allocation_result_->buffer_collection_info);
       if (!v2_result.is_ok()) {
         // FailAsync() already called.
+        FX_LOGS(ERROR) << "zcore-diag: V2 CloneResultForSendingV2 FAILED";
         return;
       }
       v2 = v2_result.take_value();
+      FX_LOGS(INFO) << "zcore-diag: V2 clone OK, about to Reply()";
     }
     TRACE_ASYNC_END("gfx", "BufferCollection::WaitForAllBuffersAllocated async", async_id, "this",
                     this, "logical_buffer_collection", &logical_buffer_collection());
@@ -919,6 +929,9 @@ void BufferCollection::MaybeCompleteWaitForBuffersAllocated() {
       txn.Reply(fit::ok(std::move(response)));
     }
     fidl::Status reply_status = txn.result_of_reply();
+    // zCore #1062 diag: did the Reply succeed?
+    FX_LOGS(INFO) << "zcore-diag: V2 Reply status: "
+                  << (reply_status.ok() ? "OK" : reply_status.FormatDescription());
     if (!reply_status.ok()) {
       FailAsync(FROM_HERE, Error::kUnspecified,
                 "fuchsia_sysmem2::BufferCollectionWaitForBuffersAllocated "

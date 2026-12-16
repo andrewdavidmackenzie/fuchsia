@@ -243,6 +243,9 @@ void DisplayEngine::SubmitConfiguration(display::DisplayId display_id,
                                         std::span<const display::DriverLayer> layers,
                                         display::DriverConfigStamp config_stamp) {
   ZX_DEBUG_ASSERT(display_id == kDisplayId);
+  // zCore #1062 diag
+  fdf::info("zcore-diag: engine SubmitConfiguration entry, image_id={}", 
+            layers.empty() ? -1 : static_cast<int>(layers[0].image_id().value()));
   ZX_DEBUG_ASSERT(display_mode_id == kDisplayModeId);
 
   ZX_DEBUG_ASSERT_MSG(layers.size() == kEngineInfo.max_layer_count(), "Invalid layer size: %zu",
@@ -251,8 +254,10 @@ void DisplayEngine::SubmitConfiguration(display::DisplayId display_id,
   const ImportedImage* imported_image = imported_images_.FindImageById(image_id);
   if (imported_image == nullptr) {
     fdf::error("SubmitConfiguration() used invalid image ID");
+    fdf::info("zcore-diag: engine SubmitConfiguration FAILED: invalid image ID");
     return;
   }
+  fdf::info("zcore-diag: engine SubmitConfiguration image found, storing config");
 
   {
     fbl::AutoLock al(&flush_lock_);
@@ -457,6 +462,12 @@ void DisplayEngine::virtio_gpu_flusher() {
     {
       fbl::AutoLock al(&flush_lock_);
       if (displayed_config_stamp_ != display::kInvalidDriverConfigStamp) {
+        // zCore #1062 diag: vsync is firing (throttled to every 100th)
+        static std::atomic<int64_t> zcore_vsync_count{0};
+        int64_t n = zcore_vsync_count.fetch_add(1) + 1;
+        if (n % 100 == 1) {
+          fdf::info("zcore-diag: engine vsync firing, count={}", n);
+        }
         engine_events_.OnDisplayVsync(kDisplayId, zx::time_monotonic(next_deadline),
                                       displayed_config_stamp_);
       }
