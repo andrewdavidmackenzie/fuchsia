@@ -31,6 +31,9 @@ fx emu --headless --console                   # boots via UEFI + HVF; serial on 
 
 ### Local build caching
 
+See [`docs/local-build-caching.md`](/docs/local-build-caching.md) for the
+full picture (both hosts, the Bazel disk cache, and validation numbers).
+
 `--ccache` routes C/C++ compiles through [ccache](https://ccache.dev),
 which the bootstrap installs and configures (content-based compiler
 checking, since the prebuilt clang's mtime is not a reliable version
