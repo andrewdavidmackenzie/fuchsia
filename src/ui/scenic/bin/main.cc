@@ -52,6 +52,15 @@ int main(int argc, const char** argv) {
       watcher.Begin(render_loop.dispatcher(),
                     [completer = std::move(display_service_provider_bridge.completer)](
                         fidl::ClientEnd<fuchsia_hardware_display::Provider> client_end) mutable {
+                      // ServiceMemberWatcher's callback may fire more than once
+                      // (it is a fit::function, not a one-shot callback). The
+                      // completer is moved-from after the first completion, and
+                      // completing it again dereferences a null bridge state
+                      // (pthread_mutex_lock(NULL)). Ignore repeat events.
+                      // zCore D3: repeated directory-watch events triggered this.
+                      if (!completer) {
+                        return;
+                      }
                       completer.complete_ok(std::move(client_end));
                     });
   if (watch_result.is_error()) {

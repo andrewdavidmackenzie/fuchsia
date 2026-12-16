@@ -64,7 +64,12 @@ board_input_bundle("virtio") {
     {
       package_target = "//src/graphics/drivers/msd-virtio-gpu"
       package_set = "base"
-      driver_components = [ "meta/msd_virtio.cm" ]
+      # The package installs its component as meta/msd-virtio-gpu.cm
+      # (the DML-based driver target), not the old meta/msd_virtio.cm.
+      # The stale name made driver-index resolve ManifestNotFound, so
+      # Magma never bound and there was no Vulkan device on virtio-gpu
+      # (zCore D3).
+      driver_components = [ "meta/msd-virtio-gpu.cm" ]
     },
     {
       package_target =

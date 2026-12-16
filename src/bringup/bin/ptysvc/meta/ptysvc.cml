@@ -12,7 +12,12 @@
         { protocol: "fuchsia.hardware.pty.Device" },
     ],
     use: [
-        { protocol: "fuchsia.boot.WriteOnlyLog" },
+        {
+            // Only present in the boot realm; a session-scoped instance
+            // (products/terminal/terminal_session) has no boot log.
+            protocol: "fuchsia.boot.WriteOnlyLog",
+            availability: "optional",
+        },
     ],
     expose: [
         {
