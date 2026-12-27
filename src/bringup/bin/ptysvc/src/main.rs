@@ -10,6 +10,29 @@ use futures::StreamExt;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+// zcore-diag #1062: ptysvc has no WriteOnlyLog in this world, so
+// eprintln goes nowhere. Write through the debug syscall directly —
+// zCore prints DEBUG_WRITE to the kernel console unconditionally.
+pub fn diag_write(s: &str) {
+    #[cfg(target_arch = "x86_64")]
+    unsafe {
+        const SYS_DEBUG_WRITE: usize = 26;
+        let mut ret: isize;
+        core::arch::asm!(
+            "syscall",
+            inlateout("rax") SYS_DEBUG_WRITE => ret,
+            in("rdi") s.as_ptr() as usize,
+            in("rsi") s.len(),
+            lateout("rcx") _,
+            lateout("r11") _,
+            options(nostack)
+        );
+        let _ = ret;
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    eprint!("{s}");
+}
+
 mod fifo;
 #[cfg(test)]
 mod integration_tests;

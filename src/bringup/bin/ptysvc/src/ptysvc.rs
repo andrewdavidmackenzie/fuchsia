@@ -200,7 +200,13 @@ impl Pty {
 
     pub fn server_read(&mut self, count: usize) -> Result<Vec<u8>, zx::Status> {
         let data = match self.server.fifo.read(count) {
-            Ok(d) => d,
+            Ok(d) => {
+                // zcore-diag #1062: the terminal pulled bytes from the
+                // fifo — proof its event-arm fired and the FIDL Read
+                // path works.
+                crate::diag_write(&format!("zcore-diag: ptysvc server_read len={}\n", d.len()));
+                d
+            }
             Err(zx::Status::SHOULD_WAIT) => {
                 // If there are no clients we return EOF.
                 if self.clients.is_empty() {
@@ -374,6 +380,17 @@ impl Pty {
             Err(e) => return Err(e),
         };
 
+        // zcore-diag #1062: the shell→terminal data path. If this fires
+        // and the terminal still freezes, the READABLE assert below (or
+        // its wake) is the break; if it never fires, the shell's Write
+        // FIDL never reached the client loop.
+        crate::diag_write(&format!(
+            "zcore-diag: ptysvc write_to_server len={} written={} was_empty={}\n",
+            data.len(),
+            written,
+            was_empty
+        ));
+
         if was_empty && written > 0 {
             self.server
                 .event
@@ -382,6 +399,9 @@ impl Pty {
                     zx::Signals::from_bits_truncate(DeviceSignal::READABLE.bits()),
                 )
                 .map_err(|_| zx::Status::INTERNAL)?;
+            // zcore-diag #1062: the terminal's event now carries
+            // DeviceSignal::READABLE (0x01000000).
+            crate::diag_write("zcore-diag: ptysvc server READABLE asserted\n");
         }
 
         if written < data.len() || self.server.fifo.is_full() {
