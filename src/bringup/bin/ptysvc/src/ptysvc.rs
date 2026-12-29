@@ -384,12 +384,39 @@ impl Pty {
         // and the terminal still freezes, the READABLE assert below (or
         // its wake) is the break; if it never fires, the shell's Write
         // FIDL never reached the client loop.
+        //
+        // zcore-diag #1142: dump the payload itself so the shell-matrix
+        // run can capture every command's output as text from the
+        // kernel console (no display OCR needed). Non-printables are
+        // hex-escaped; long payloads are chunked into 128-byte lines so
+        // nothing is dropped by the debug-write path.
         crate::diag_write(&format!(
             "zcore-diag: ptysvc write_to_server len={} written={} was_empty={}\n",
             data.len(),
             written,
             was_empty
         ));
+        for (i, chunk) in data.chunks(128).enumerate() {
+            let mut line = String::with_capacity(chunk.len() * 4 + 32);
+            for &b in chunk {
+                if b == b'\n' {
+                    line.push_str("\\n");
+                } else if b == b'\r' {
+                    line.push_str("\\r");
+                } else if b == b'\t' {
+                    line.push_str("\\t");
+                } else if (0x20..0x7f).contains(&b) {
+                    line.push(b as char);
+                } else {
+                    line.push_str(&format!("\\x{:02x}", b));
+                }
+            }
+            crate::diag_write(&format!(
+                "zcore-diag: ptysvc shell_output[{}]: {}\n",
+                i * 128,
+                line
+            ));
+        }
 
         if was_empty && written > 0 {
             self.server

@@ -230,6 +230,13 @@ impl LaunchTaskOnReceive {
         Router::<DirConnector>::new(LaunchTaskRouter { inner: Arc::new(self) })
     }
 
+    // zcore-diag #1142: the eprintln!s below are intentional: in the
+    // boot realm component_manager's stdio is the debuglog, so this is
+    // how builtin-serve outcomes reach the kernel console. A serve task
+    // that errors or panics otherwise shows up client-side only as
+    // ZX_ERR_PEER_CLOSED. The crate denies print_stderr globally
+    // (main.rs); these call sites are the deliberate exception.
+    #[allow(clippy::print_stderr)]
     fn launch_task(
         &self,
         channel: zx::Channel,
@@ -243,6 +250,10 @@ impl LaunchTaskOnReceive {
             {
                 // The `can_route_capability` function above will log an error, so we don't
                 // have to.
+                eprintln!(
+                    "zcore-diag: builtin policy DENIED: {}: {}",
+                    self.task_name, instance.moniker
+                );
                 let _ = channel.close_with_epitaph(zx::Status::ACCESS_DENIED);
                 return;
             }
@@ -250,9 +261,19 @@ impl LaunchTaskOnReceive {
 
         let fut = (self.task_to_launch)(channel, instance, relative_path, flags);
         let task_name = self.task_name.clone();
+        // zcore-diag #1142: surface builtin-serve outcomes on the kernel
+        // console. component_manager's stdio is the debuglog (userboot
+        // passes it as FDIO_FLAG_USE_FOR_STDIO), so eprintln reaches
+        // the serial log — a serve task that errors or panics silently
+        // shows up client-side only as ZX_ERR_PEER_CLOSED.
         self.scope.spawn(async move {
-            if let Err(error) = fut.await {
-                warn!(error:%; "{} failed", task_name);
+            eprintln!("zcore-diag: builtin serve start: {}", task_name);
+            match fut.await {
+                Ok(()) => eprintln!("zcore-diag: builtin serve ok: {}", task_name),
+                Err(error) => {
+                    eprintln!("zcore-diag: builtin serve FAILED: {}: {}", task_name, error);
+                    warn!(error:%; "{} failed", task_name);
+                }
             }
         });
     }
