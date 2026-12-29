@@ -98,6 +98,30 @@
             to: [ "#elements" ],
         },
         {
+            // Shell tools need the kernel and boot-log capabilities.
+            // Without these, `ps`/`top`/`threads` fail with PEER_CLOSED on
+            // RootJob, `dlog`/`debuglog` fail on ReadOnlyLog, and `ktrace`
+            // fails on TracingResource (#1142). This mirrors what
+            // console.shard.cml gives the boot-realm console-launcher; the
+            // same set is routed through session-manager by
+            // session_manager.core_shard.cml + session_manager.cml.
+            // The element (terminal.cm) must `use` them for them to surface
+            // in its (and its shell's children's) namespace.
+            protocol: [
+                "fuchsia.boot.ReadOnlyLog",
+                "fuchsia.boot.WriteOnlyLog",
+                "fuchsia.kernel.DebugResource",
+                "fuchsia.kernel.InfoResource",
+                "fuchsia.kernel.ProfileResource",
+                "fuchsia.kernel.RootJob",
+                "fuchsia.kernel.RootJobForInspect",
+                "fuchsia.kernel.Stats",
+                "fuchsia.kernel.TracingResource",
+            ],
+            from: "parent",
+            to: [ "#elements" ],
+        },
+        {
             // TODO(https://fxbug.dev/406844662) - remove this when SDK shard is updated
             protocol: [ "fuchsia.logger.LogSink" ],
             from: "parent/diagnostics",

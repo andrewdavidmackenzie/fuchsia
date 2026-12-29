@@ -110,6 +110,10 @@
             // Routed to session-manager via core realm shards.
             // These protocols are not available on all products.
             protocol: [
+                // zCore terminal product (#1142): the boot-log protocols
+                // (dlog/debuglog run from the session shell's tools).
+                "fuchsia.boot.ReadOnlyLog",
+                "fuchsia.boot.WriteOnlyLog",
                 "fuchsia.bluetooth.bredr.Profile",
                 "fuchsia.bluetooth.gatt.Server",
                 "fuchsia.bluetooth.gatt2.Server",
@@ -134,6 +138,16 @@
                 "fuchsia.hwinfo.Board",
                 "fuchsia.hwinfo.Device",
                 "fuchsia.hwinfo.Product",
+                // zCore terminal product (#1142): console-tool capability
+                // set routed through to the session (see the matching block
+                // in session_manager.core_shard.cml).
+                "fuchsia.kernel.DebugResource",
+                "fuchsia.kernel.InfoResource",
+                "fuchsia.kernel.ProfileResource",
+                "fuchsia.kernel.RootJob",
+                "fuchsia.kernel.RootJobForInspect",
+                "fuchsia.kernel.Stats",
+                "fuchsia.kernel.TracingResource",
                 "fuchsia.kernel.VmexResource",
                 "fuchsia.lightsensor.Sensor",
                 "fuchsia.location.namedplace.RegulatoryRegionConfigurator",
@@ -211,7 +225,33 @@
             availability: "optional",
         },
         {
+            // Camellia (P0 §4.5): pkg-cache's full resolver, routed to
+            // session-manager by Camellia's //local core shard on eng builds.
+            protocol: [
+                "fuchsia.component.resolution.Resolver-pkg-cache",
+                "fuchsia.pkg.PackageResolver-pkg-cache",
+            ],
+            from: "parent",
+            to: "#session",
+            availability: "optional",
+        },
+        {
             dictionary: "starnix-volume",
+            from: "parent",
+            to: "#session",
+            availability: "optional",
+        },
+        {
+            // Camellia (U0): the data Fxfs container's volume manager, for
+            // per-user encrypted volumes. Routed to session-manager by
+            // Camellia's //local core shard on eng builds only.
+            protocol: [ "fuchsia.fs.startup.Volumes" ],
+            from: "parent",
+            to: "#session",
+            availability: "optional",
+        },
+        {
+            directory: "volumes",
             from: "parent",
             to: "#session",
             availability: "optional",
