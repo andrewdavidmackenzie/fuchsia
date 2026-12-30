@@ -552,6 +552,9 @@ void LogicalBufferCollection::CreateV1(TokenServerEndV1 buffer_collection_token_
 void LogicalBufferCollection::CreateV2(TokenServerEndV2 buffer_collection_token_request,
                                        Sysmem* parent_sysmem,
                                        const ClientDebugInfo* client_debug_info) {
+  // zCore #1062 diag
+  FX_LOGS(INFO) << "zcore-diag: LogicalBufferCollection::CreateV2 entry";
+
   fbl::RefPtr<LogicalBufferCollection> logical_buffer_collection =
       LogicalBufferCollection::CommonCreate(parent_sysmem, client_debug_info);
   logical_buffer_collection->CreateBufferCollectionTokenV2(
@@ -1664,7 +1667,10 @@ void LogicalBufferCollection::MaybeAllocate() {
         // All the views have seen SetConstraints(), and there are no tokens left.
         // Regardless of whether allocation succeeds or fails, we remember we've
         // started an attempt to allocate so we don't attempt again.
+        FX_LOGS(INFO) << "zcore-diag: sysmem all constraints met, calling TryAllocate";
         auto result = TryAllocate(nodes);
+        FX_LOGS(INFO) << "zcore-diag: sysmem TryAllocate result: "
+                      << (result.is_ok() ? "OK" : "ERROR");
         if (!result.is_ok()) {
           switch (result.error()) {
             case Error::kConstraintsIntersectionEmpty:
@@ -1738,6 +1744,8 @@ void LogicalBufferCollection::MaybeAllocate() {
 fpromise::result<fuchsia_sysmem2::BufferCollectionInfo, Error> LogicalBufferCollection::TryAllocate(
     std::vector<NodeProperties*> nodes) {
   TRACE_DURATION("gfx", "LogicalBufferCollection::TryAllocate", "this", this);
+  // zCore #1062 diag: allocation attempt
+  FX_LOGS(INFO) << "zcore-diag: sysmem TryAllocate entered, nodes=" << nodes.size();
 
   // If we're here it means we have connected clients.
   ZX_DEBUG_ASSERT(root_->connected_client_count() != 0);

@@ -8,6 +8,9 @@
 #include <lib/async/cpp/wait.h>
 #include <lib/async/default.h>
 #include <lib/syslog/cpp/macros.h>
+#include <zircon/status.h>
+#include <zircon/syscalls.h>
+#include <zircon/syscalls/object.h>
 
 #include <algorithm>
 #include <functional>
@@ -64,7 +67,21 @@ zx_koid_t ObjectLinkerBase::CreateEndpoint(zx::handle token, ErrorReporter* erro
   zx_koid_t peer_endpoint_id;
   std::tie(endpoint_id, peer_endpoint_id) = fsl::GetKoids(token.get());
   if (endpoint_id == ZX_KOID_INVALID || peer_endpoint_id == ZX_KOID_INVALID) {
-    error_reporter->ERROR() << "Token with ID " << token.get() << " refers to invalid objects";
+    // zcore-diag: the LinkSystem call sites pass nullptr as the error
+    // reporter, so error_reporter->ERROR() below is a null deref that
+    // LTO folds into loads from absolute addresses 0x1f/0x8/0x10 (a
+    // fatal page fault at vaddr 0x1f). Log the real failure data
+    // directly instead — handle value, get_info status, type, koids
+    // and rights — to identify why a delivered token looks invalid.
+    zx_info_handle_basic_t info = {};
+    zx_status_t status = zx_object_get_info(token.get(), ZX_INFO_HANDLE_BASIC, &info,
+                                            sizeof(info), nullptr, nullptr);
+    FX_LOGS(ERROR) << "zcore-diag: CreateEndpoint token handle=" << token.get()
+                   << " is_import=" << is_import << " get_info=" << zx_status_get_string(status)
+                   << " type=" << info.type << " koid=" << info.koid
+                   << " related_koid=" << info.related_koid << " rights=0x" << std::hex
+                   << info.rights << std::dec << " (GetKoids: endpoint_id=" << endpoint_id
+                   << " peer=" << peer_endpoint_id << ")";
     return ZX_KOID_INVALID;
   }
 

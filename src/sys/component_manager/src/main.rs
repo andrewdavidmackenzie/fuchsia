@@ -70,6 +70,22 @@ fn main() {
     let args = startup::Arguments::from_args()
         .unwrap_or_else(|err| panic!("{}\n{}", err, startup::Arguments::usage()));
     let (runtime_config, bootfs_svc) = build_runtime_config(&args);
+
+    // zcore-diag #1142: panics inside fasync tasks are captured by the
+    // executor and surface client-side only as ZX_ERR_PEER_CLOSED.
+    // Mirror every panic to the kernel console (component_manager's
+    // stdio is the debuglog in the boot realm).
+    // zcore-diag #1142: eprintln! is deliberate here (the crate denies
+    // print_stderr globally); a panic in a serve task otherwise surfaces
+    // client-side only as ZX_ERR_PEER_CLOSED.
+    #[allow(clippy::print_stderr)]
+    {
+        let default_hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            eprintln!("zcore-diag: PANIC in component_manager: {info}");
+            default_hook(info);
+        }));
+    }
     let mut executor =
         fasync::SendExecutorBuilder::new().num_threads(runtime_config.num_threads).build();
 

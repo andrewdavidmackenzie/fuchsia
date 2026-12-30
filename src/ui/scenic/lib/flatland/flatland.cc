@@ -233,6 +233,9 @@ Flatland::BindingData::~BindingData() { destroy_instance_function_(); }
 
 void Flatland::BindingData::SendOnFramePresented(
     fuchsia_scenic_scheduling::FramePresentedInfo info) {
+  // zcore-diag #1062: each send unblocks a client that paces its render
+  // loop on present feedback.
+  FX_LOGS(INFO) << "zcore-diag: SendOnFramePresented";
   auto result = fidl::SendEvent(binding_)->OnFramePresented(
       fuchsia_ui_composition::FlatlandOnFramePresentedRequest(std::move(info)));
   if (result.is_error()) {
@@ -247,6 +250,10 @@ void Flatland::BindingData::SendOnNextFrameBegin(uint32_t additional_present_cre
   OnNextFrameBeginValues values;
   values.additional_present_credits(additional_present_credits);
   values.future_presentation_infos(std::move(presentation_infos));
+
+  // zcore-diag #1062: present-credit grants are the client render loop's
+  // heartbeat — each send should precede the client's next Present.
+  FX_LOGS(INFO) << "zcore-diag: SendOnNextFrameBegin credits=" << additional_present_credits;
 
   auto result = fidl::SendEvent(binding_)->OnNextFrameBegin(
       fuchsia_ui_composition::FlatlandOnNextFrameBeginRequest(std::move(values)));

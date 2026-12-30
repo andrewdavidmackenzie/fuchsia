@@ -4,6 +4,8 @@
 
 #include "src/ui/scenic/lib/flatland/engine/display_compositor.h"
 
+#include <atomic>
+
 #include <fidl/fuchsia.hardware.display.types/cpp/fidl.h>
 #include <fidl/fuchsia.hardware.display/cpp/fidl.h>
 #include <fidl/fuchsia.images2/cpp/fidl.h>
@@ -958,6 +960,22 @@ void DisplayCompositor::OnVsync(zx::time_monotonic timestamp,
   FX_DCHECK(main_dispatcher_ == async_get_default_dispatcher());
   TRACE_DURATION("gfx", "Flatland::DisplayCompositor::OnVsync");
 
+  // zcore-diag #1062: throttled (every 300th) visibility into the vsync
+  // feedback gate — stamp, dedup state, and the pending-configs queue.
+  {
+    static std::atomic<int64_t> zcore_vsync_count{0};
+    int64_t n = zcore_vsync_count.fetch_add(1) + 1;
+    if (n % 300 == 1) {
+      FX_LOGS(INFO) << "zcore-diag: DisplayCompositor::OnVsync #" << n
+                    << " stamp=" << displayed_config_stamp.value
+                    << " last_presented="
+                    << (last_presented_config_stamp_.has_value()
+                            ? last_presented_config_stamp_->value
+                            : -1)
+                    << " pending=" << pending_apply_configs_.size();
+    }
+  }
+
   // We might receive multiple OnVsync() callbacks with the same |displayed_config_stamp| if the
   // scene doesn't change. Early exit for these cases.
   if (last_presented_config_stamp_.has_value() &&
@@ -1068,7 +1086,10 @@ fpromise::promise<> DisplayCompositor::AddDisplay(
       });
 
   // Exit early if there are no vmos to create.
+  // zCore #1062 diag
+  FX_LOGS(INFO) << "zcore-diag: DisplayCompositor about to allocate render targets";
   if (num_render_targets == 0) {
+    FX_LOGS(INFO) << "zcore-diag: DisplayCompositor no render targets, skipping";
     return fpromise::make_ok_promise();
   }
 

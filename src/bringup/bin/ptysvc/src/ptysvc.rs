@@ -200,7 +200,13 @@ impl Pty {
 
     pub fn server_read(&mut self, count: usize) -> Result<Vec<u8>, zx::Status> {
         let data = match self.server.fifo.read(count) {
-            Ok(d) => d,
+            Ok(d) => {
+                // zcore-diag #1062: the terminal pulled bytes from the
+                // fifo — proof its event-arm fired and the FIDL Read
+                // path works.
+                crate::diag_write(&format!("zcore-diag: ptysvc server_read len={}\n", d.len()));
+                d
+            }
             Err(zx::Status::SHOULD_WAIT) => {
                 // If there are no clients we return EOF.
                 if self.clients.is_empty() {
@@ -374,6 +380,44 @@ impl Pty {
             Err(e) => return Err(e),
         };
 
+        // zcore-diag #1062: the shell→terminal data path. If this fires
+        // and the terminal still freezes, the READABLE assert below (or
+        // its wake) is the break; if it never fires, the shell's Write
+        // FIDL never reached the client loop.
+        //
+        // zcore-diag #1142: dump the payload itself so the shell-matrix
+        // run can capture every command's output as text from the
+        // kernel console (no display OCR needed). Non-printables are
+        // hex-escaped; long payloads are chunked into 128-byte lines so
+        // nothing is dropped by the debug-write path.
+        crate::diag_write(&format!(
+            "zcore-diag: ptysvc write_to_server len={} written={} was_empty={}\n",
+            data.len(),
+            written,
+            was_empty
+        ));
+        for (i, chunk) in data.chunks(128).enumerate() {
+            let mut line = String::with_capacity(chunk.len() * 4 + 32);
+            for &b in chunk {
+                if b == b'\n' {
+                    line.push_str("\\n");
+                } else if b == b'\r' {
+                    line.push_str("\\r");
+                } else if b == b'\t' {
+                    line.push_str("\\t");
+                } else if (0x20..0x7f).contains(&b) {
+                    line.push(b as char);
+                } else {
+                    line.push_str(&format!("\\x{:02x}", b));
+                }
+            }
+            crate::diag_write(&format!(
+                "zcore-diag: ptysvc shell_output[{}]: {}\n",
+                i * 128,
+                line
+            ));
+        }
+
         if was_empty && written > 0 {
             self.server
                 .event
@@ -382,6 +426,9 @@ impl Pty {
                     zx::Signals::from_bits_truncate(DeviceSignal::READABLE.bits()),
                 )
                 .map_err(|_| zx::Status::INTERNAL)?;
+            // zcore-diag #1062: the terminal's event now carries
+            // DeviceSignal::READABLE (0x01000000).
+            crate::diag_write("zcore-diag: ptysvc server READABLE asserted\n");
         }
 
         if written < data.len() || self.server.fifo.is_full() {

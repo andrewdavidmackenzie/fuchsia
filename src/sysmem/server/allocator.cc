@@ -178,6 +178,14 @@ void Allocator::V2::AllocateSharedCollection(AllocateSharedCollectionRequest& re
                                              AllocateSharedCollectionCompleter::Sync& completer) {
   TRACE_DURATION("gfx", "Allocator::AllocateSharedCollection");
 
+  // zCore #1062 diag: log every token allocation request so we can see
+  // whether scenic's request ever reaches sysmem.
+  {
+    static std::atomic<int> zcore_token_count{0};
+    int n = zcore_token_count.fetch_add(1) + 1;
+    FX_LOGS(INFO) << "zcore-diag: sysmem AllocateSharedCollection #" << n;
+  }
+
   if (!request.token_request().has_value()) {
     allocator_->LogError(FROM_HERE, "AllocateSharedCollection requires token_request set");
     completer.Close(ZX_ERR_INTERNAL);

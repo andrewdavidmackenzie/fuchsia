@@ -27,6 +27,28 @@
             path: "/boot/bin",
         },
         {
+            // zCore terminal product (#1142): the console-tool capability
+            // set (the same protocols console.shard.cml gives the boot-realm
+            // console-launcher). The shell this app spawns and every tool
+            // the shell launches inherit this /svc namespace: without these
+            // `use` declarations the tools fail with ZX_ERR_PEER_CLOSED on
+            // their first FIDL call. Offered as optional so a product that
+            // does not route them still boots the terminal app; the tools
+            // report a clean error instead.
+            protocol: [
+                "fuchsia.boot.ReadOnlyLog",
+                "fuchsia.boot.WriteOnlyLog",
+                "fuchsia.kernel.DebugResource",
+                "fuchsia.kernel.InfoResource",
+                "fuchsia.kernel.ProfileResource",
+                "fuchsia.kernel.RootJob",
+                "fuchsia.kernel.RootJobForInspect",
+                "fuchsia.kernel.Stats",
+                "fuchsia.kernel.TracingResource",
+            ],
+            availability: "optional",
+        },
+        {
             protocol: [
                 "fuchsia.bluetooth.sys.Access",
                 "fuchsia.bluetooth.sys.HostWatcher",

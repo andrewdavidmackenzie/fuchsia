@@ -262,6 +262,24 @@
                 "fuchsia.device.NameProvider",
                 "fuchsia.hardware.power.statecontrol.Admin",
                 "fuchsia.hardware.power.statecontrol.ShutdownWatcherRegister",
+                // zCore terminal product (#1142): the console-tool
+                // capability set. The boot-realm console shell gets
+                // these from console.shard.cml (same list); the
+                // session-realm terminal app shell needs them routed
+                // through session-manager so the shell tools spawned
+                // by its element (ps/top/threads/vmos/vmaps/kstats on
+                // RootJob/Stats, dlog/debuglog on ReadOnlyLog, ktrace
+                // on TracingResource, biotime on InfoResource...)
+                // find them in their inherited /svc namespace.
+                "fuchsia.boot.ReadOnlyLog",
+                "fuchsia.boot.WriteOnlyLog",
+                "fuchsia.kernel.DebugResource",
+                "fuchsia.kernel.InfoResource",
+                "fuchsia.kernel.ProfileResource",
+                "fuchsia.kernel.RootJob",
+                "fuchsia.kernel.RootJobForInspect",
+                "fuchsia.kernel.Stats",
+                "fuchsia.kernel.TracingResource",
                 "fuchsia.kernel.VmexResource",
                 "fuchsia.power.button.Monitor",
                 "fuchsia.power.CollaborativeRebootInitiator",
