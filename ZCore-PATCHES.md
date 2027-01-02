@@ -119,13 +119,79 @@ test; costs ~5 MB RSS.
 
 ---
 
+## 9. qemu-arm64 board features + lavapipe defaults — aarch64 GUI
+
+Three coordinated changes, all still required on Fuchsia main
+`1e947dbc8f3d` (checked by rebasing onto `origin/main` in a separate worktree;
+see also the local `aarch64-qemu-gpu-lavapipe` branch there):
+
+* `boards/qemu-arm64/BUILD.bazel`: add `fuchsia::vulkan_gpu` and
+  `fuchsia::input` to `provided_features` (the generic `boards/arm64` and
+  `boards/x64` boards have them; `boards/qemu-arm64` does not).
+* `src/lib/assembly/platform_configuration/src/subsystems/graphics.rs`:
+  allow lavapipe by default on eng builds for non-x64 (the non-x64 default was
+  magma-only).
+* `src/lib/assembly/platform_configuration/src/subsystems/component.rs`:
+  match it in `default_lavapipe` (`BuildType::Eng`, all arches) and drop the
+  now-unused `Architecture` import. The two files are a `LINT.IfChange` pair.
+
+Why: without the board features the graphics subsystem never runs, so
+`vulkan_loader`/`libvulkan_lavapipe` are absent from the image. With them, the
+only non-x64 ICD default is magma, and arm64 magma is `msd-virtio.so`, which
+`driver_host` rejects for the restricted symbol `pthread_create` (see patch 7).
+Scenic therefore logged `SCENIC IS WAITING FOR VULKAN TO BE AVAILABLE` and the
+display stayed inactive. With these changes the image contains
+`vulkan_loader` + `libvulkan_lavapipe` and Scenic initializes its Vulkan
+renderer; the next aarch64 blocker is executor liveness under session load
+(zCore #1048/#1049), not Vulkan packaging.
+
+## 10. session-chain CML routing — console-tool capability set to the session shell
+
+`src/session/bin/session_manager/meta/session_manager.core_shard.cml` and
+the regenerated `session_manager.cml.golden` (fork commit aa34d9e58b2a +
+golden update): route the boot-realm console-launcher capability set through
+component_manager builtins → core realm → session-manager → session →
+elements → terminal.cm (`availability: optional`, so an unrouted protocol
+degrades to a clean per-tool error instead of blocking the app from
+starting). Without the policy patch below this routing alone still yields
+PEER_CLOSED; the two patches are one logical change.
+
+## 11. `src/security/policy/component_manager_policy_{userdebug,eng}.json5` — allow the terminal session to request the console-tool capabilities
+
+Patch 10's CML routing delivers the console-tool capability set
+(fuchsia.kernel.RootJob/RootJobForInspect/DebugResource/InfoResource/
+ProfileResource/TracingResource/Stats, fuchsia.boot.{ReadOnly,WriteOnly}Log)
+through the session chain to `terminal.cm`, but every request is still denied
+by component_manager's **capability security policy**: the root component
+manager serves these builtins only to the monikers listed in
+`src/security/policy/component_manager_policy_<build_type>.json5`, and the
+terminal session is not among them. The denial happens at the builtin's serve
+path and the client sees only `ZX_ERR_PEER_CLOSED` (zCore #1142's
+`task-utils/walker: cannot obtain root job` failure) — the CML routing alone
+is necessary but not sufficient.
+
+Stock Fuchsia designates `/toolbox` (the sshd shell realm) as the shell
+environment for these tools — every capability the console tools need lists
+`/toolbox` in `target_monikers`. This product's shell realm is instead the
+session-realm terminal (`core/session-manager/session:session/elements`):
+its shell spawns the tools and they inherit `elements:main`'s namespace, so
+`elements:main` is the policy requester. The patch adds
+`/core/session-manager/session:session/elements:**` beside every existing
+`/toolbox` entry in the `userdebug` and `eng` policies (the `user` policy is
+untouched — locked-down production builds do not get an interactive shell).
+Policy targets for capabilities the CML chain does not route are inert, so
+the superset is safe. Verified: `ps` (RootJob), `dlog` (ReadOnlyLog, not
+policy-gated) and the rest of the console-tool set run from the terminal
+session shell after this patch plus the routing patch.
+
 ## Deliberately **not** carried
 
 * **No Vulkan ICD override.** The platform default on x64 eng builds allows the
   goldfish (FEMU host GPU) and lavapipe (software) ICDs. An earlier
   `vulkan_icd { allow_goldfish: false, allow_lavapipe: true }` override made
   Scenic crash on FEMU. ICD choice is environment-specific and belongs to the
-  board/product, not to this work.
+  board/product, not to this work. (Patch 9 changes the non-x64 *default* and
+  board features for qemu-arm64; it does not override the ICD list.)
 * **No changes to shared components** (`tiles-session`, `element_manager`,
   `session_manager`, `tiling_wm`, `terminal_view.rs`). All temporary debugging
   changes made while bringing the GUI up were reverted.

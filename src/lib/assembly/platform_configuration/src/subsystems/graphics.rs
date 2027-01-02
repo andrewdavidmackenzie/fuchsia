@@ -58,7 +58,10 @@ impl DefineSubsystemConfiguration<(&GraphicsConfig, &PlatformUiConfig)>
                     }
                     _ => {
                         // We support magma on other architectures, so we prefer it.
-                        (true, true, false)
+                        // zCore qemu-arm64: magma is msd-virtio, which driver_host
+                        // rejects for the restricted symbol pthread_create, so also
+                        // allow lavapipe (software Vulkan), as x64 eng builds do.
+                        (true, true, true)
                     }
                 };
             // LINT.ThenChange(//src/lib/assembly/platform_configuration/src/subsystems/component.rs:vulkan_loader_lavapipe)

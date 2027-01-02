@@ -65,6 +65,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/testing/vfs-compliance-tests:**",
                 ],
             },
@@ -75,6 +81,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/testing/vfs-compliance-tests:**",
                 ],
             },
@@ -95,6 +107,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/testing/vfs-compliance-tests:**",
                     "/core/testing/starnix_test_runners/starnix_test_runner/interactive-guest/**",
                 ],
@@ -107,6 +125,12 @@
                 target_monikers: [
                     "/bootstrap/base-drivers:**",
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/testing/vfs-compliance-tests:**",
                 ],
             },
@@ -117,6 +141,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -126,6 +156,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/testing/vfs-compliance-tests:**",
                 ],
             },
@@ -146,6 +182,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/testing/vfs-compliance-tests:**",
                 ],
             },
@@ -156,6 +198,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/testing/system-tests:**",
                     "/bootstrap/role_manager",
                     "/bootstrap/console-launcher",
@@ -168,6 +216,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/testing/vfs-compliance-tests:**",
                 ],
             },
@@ -181,6 +235,12 @@
                     "/core/process_explorer",
                     "/core/debugger/agents:**",
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/testing/vfs-compliance-tests:**",
                     "/core/testing/starnix-tests:**",
                 ],
@@ -192,6 +252,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/testing/vfs-compliance-tests:**",
                 ],
             },
@@ -202,6 +268,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -211,6 +283,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/trace_manager/ktrace_provider",
                 ],
             },
@@ -231,6 +309,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/testing/vfs-compliance-tests:**",
                     "/core/testing/component-framework-tests:**",
                     "/core/testing/storage-tests:**",
@@ -276,6 +360,12 @@
                 capability: "directory",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -285,6 +375,12 @@
                 capability: "directory",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -296,6 +392,12 @@
                     "/core/remote-control",
                     "/core/sshd-host",
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
 
                     // TODO(https://fxbug.dev/42181129): Remove once fixed.
                     "/core/sl4f",
@@ -308,6 +410,12 @@
                 capability: "directory",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
 
                     // TODO(https://fxbug.dev/42181123): Remove once https://fxbug.dev/42167600 is fixed.
                     "/core/sl4f",
@@ -320,6 +428,12 @@
                 capability: "directory",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -336,6 +450,12 @@
                     "/core/debug-dash-launcher",
                     "/core/process_resolver",
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/system-update-checker",
                     "/core/test_manager",
                     "/core/testing/component-framework-tests:**",
@@ -350,6 +470,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
 
@@ -379,6 +505,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -388,6 +520,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -398,6 +536,12 @@
                 target_monikers: [
                     "/core/sl4f",
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -407,6 +551,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -437,6 +587,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
         ],
