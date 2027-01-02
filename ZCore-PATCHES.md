@@ -145,6 +145,45 @@ display stayed inactive. With these changes the image contains
 renderer; the next aarch64 blocker is executor liveness under session load
 (zCore #1048/#1049), not Vulkan packaging.
 
+## 10. session-chain CML routing — console-tool capability set to the session shell
+
+`src/session/bin/session_manager/meta/session_manager.core_shard.cml` and
+the regenerated `session_manager.cml.golden` (fork commit aa34d9e58b2a +
+golden update): route the boot-realm console-launcher capability set through
+component_manager builtins → core realm → session-manager → session →
+elements → terminal.cm (`availability: optional`, so an unrouted protocol
+degrades to a clean per-tool error instead of blocking the app from
+starting). Without the policy patch below this routing alone still yields
+PEER_CLOSED; the two patches are one logical change.
+
+## 11. `src/security/policy/component_manager_policy_{userdebug,eng}.json5` — allow the terminal session to request the console-tool capabilities
+
+Patch 10's CML routing delivers the console-tool capability set
+(fuchsia.kernel.RootJob/RootJobForInspect/DebugResource/InfoResource/
+ProfileResource/TracingResource/Stats, fuchsia.boot.{ReadOnly,WriteOnly}Log)
+through the session chain to `terminal.cm`, but every request is still denied
+by component_manager's **capability security policy**: the root component
+manager serves these builtins only to the monikers listed in
+`src/security/policy/component_manager_policy_<build_type>.json5`, and the
+terminal session is not among them. The denial happens at the builtin's serve
+path and the client sees only `ZX_ERR_PEER_CLOSED` (zCore #1142's
+`task-utils/walker: cannot obtain root job` failure) — the CML routing alone
+is necessary but not sufficient.
+
+Stock Fuchsia designates `/toolbox` (the sshd shell realm) as the shell
+environment for these tools — every capability the console tools need lists
+`/toolbox` in `target_monikers`. This product's shell realm is instead the
+session-realm terminal (`core/session-manager/session:session/elements`):
+its shell spawns the tools and they inherit `elements:main`'s namespace, so
+`elements:main` is the policy requester. The patch adds
+`/core/session-manager/session:session/elements:**` beside every existing
+`/toolbox` entry in the `userdebug` and `eng` policies (the `user` policy is
+untouched — locked-down production builds do not get an interactive shell).
+Policy targets for capabilities the CML chain does not route are inert, so
+the superset is safe. Verified: `ps` (RootJob), `dlog` (ReadOnlyLog, not
+policy-gated) and the rest of the console-tool set run from the terminal
+session shell after this patch plus the routing patch.
+
 ## Deliberately **not** carried
 
 * **No Vulkan ICD override.** The platform default on x64 eng builds allows the

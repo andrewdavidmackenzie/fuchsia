@@ -11,6 +11,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -25,6 +31,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -55,6 +67,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -68,6 +86,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -79,6 +103,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -90,6 +120,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -101,6 +137,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -112,6 +154,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -123,6 +171,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -134,6 +188,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -145,6 +205,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                     "/core/debugger/agents:**",
                 ],
             },
@@ -157,6 +223,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -168,6 +240,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -179,6 +257,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -211,6 +295,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -222,6 +312,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -236,6 +332,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -247,6 +349,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -262,6 +370,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -277,6 +391,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -313,6 +433,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -324,6 +450,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
             {
@@ -335,6 +467,12 @@
                     // TODO(https://fxbug.dev/42080863): Remove once the shell tools that use this
                     // capability no longer run in the sshd realm.
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
 
@@ -347,6 +485,12 @@
                 capability: "protocol",
                 target_monikers: [
                     "/toolbox",
+                    // zCore terminal product (#1142): this product's shell
+                    // realm is the session-realm terminal (elements), not
+                    // the sshd/toolbox realm — the console tools
+                    // (ps/top/threads/vmos/dlog/ktrace/...) spawned by its
+                    // shell need the same capability set.
+                    "/core/session-manager/session:session/elements:**",
                 ],
             },
         ],
